@@ -78,7 +78,13 @@ struct FeedView: View {
             currentID = id
             playingID = id
         }
-        .onChange(of: nearby, initial: true) { _, ids in
+        .onChange(of: nearby, initial: true) { old, ids in
+            // The current video was removed (blocked, "Not for me" or hidden creator): move on to the next one.
+            if ids.isEmpty, isVisible, store.connected, let gone = currentID, gone != "feed-end" {
+                let left = Set(store.visible.map(\.id))
+                if !left.contains(gone) { currentID = old.dropFirst().first { left.contains($0) } }
+                return
+            }
             pool.prepare(ids)
             // Fetch the next thumbnails too, so cards never slide in empty.
             guard let current = ids.first else { return }
