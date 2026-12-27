@@ -4,7 +4,7 @@
 
 A native iPhone app for automatically discovering short videos about science, drawing, photography, making, technology, nature, languages, and design.
 
-## Personal alpha: 0.3
+## Personal alpha: 0.3.1
 
 - Dark interface with green accents, a vertically paged feed, Explore, Saved, and preferences.
 - Automatic YouTube topic searches and continuation pages. No user-submitted links required.

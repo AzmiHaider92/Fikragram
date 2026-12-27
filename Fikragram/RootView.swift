@@ -2,6 +2,8 @@ import SwiftUI
 
 struct RootView: View {
     @EnvironmentObject private var store: FeedStore
+    @Environment(\.scenePhase) private var phase
+    @StateObject private var pool = PlayerPool()
     @State private var tab = UserDefaults.standard.integer(forKey: "startTab")
     var body: some View {
         TabView(selection: $tab) {
@@ -16,6 +18,11 @@ struct RootView: View {
         }
         .toolbarBackground(Palette.background, for: .tabBar)
         .toolbarBackground(.visible, for: .tabBar)
+        // Waiting players sit behind the opaque screens at full size, ready to be shown.
+        .background(PlayerParking(pool: pool).accessibilityHidden(true))
+        .environmentObject(pool)
+        .onAppear { pool.onBlocked = { [weak store] id in store?.skipUnplayable(id) } }
+        .onChange(of: phase) { _, phase in if phase == .background { store.saveNow() } }
         .task { await store.start() }
     }
 }
@@ -43,6 +50,7 @@ private struct AutoplayKey: Equatable { let id: String?; let on: Bool }
 
 struct FeedView: View {
     @EnvironmentObject private var store: FeedStore
+    @EnvironmentObject private var pool: PlayerPool
     let isVisible: Bool
     var openSettings: () -> Void
     @State private var currentID: String?
@@ -65,13 +73,38 @@ struct FeedView: View {
         .task(id: AutoplayKey(id: currentID ?? store.visible.first?.id, on: isVisible && store.autoplay && store.connected)) {
             guard isVisible, store.autoplay, store.connected, let id = currentID ?? store.visible.first?.id, id != "feed-end" else { return }
             // Wait for the swipe to settle, so passing a video doesn't start it.
-            try? await Task.sleep(nanoseconds: 400_000_000)
+            try? await Task.sleep(nanoseconds: 100_000_000)
             guard !Task.isCancelled else { return }
             currentID = id
             playingID = id
         }
+        .onChange(of: nearby, initial: true) { _, ids in
+            pool.prepare(ids)
+            // Fetch the next thumbnails too, so cards never slide in empty.
+            guard let current = ids.first else { return }
+            for video in store.visible.drop(while: { $0.id != current }).dropFirst().prefix(3) {
+                if let url = video.thumbnail { URLSession.shared.dataTask(with: url).resume() }
+            }
+        }
+        #if DEBUG
+        .task {
+            // Swipes twice for the automated check.
+            guard UserDefaults.standard.bool(forKey: "autoConnect") else { return }
+            for _ in 0..<2 {
+                try? await Task.sleep(nanoseconds: 35_000_000_000)
+                if nearby.count > 1 { print("CHECK swipe"); withAnimation { currentID = nearby[1] } }
+            }
+        }
+        #endif
         .onChange(of: isVisible) { _, visible in if !visible { playingID = nil } }
         .onChange(of: store.topic) { _, _ in currentID = nil; playingID = nil }
+    }
+
+    /// The current video, the next and the previous, in the order players should be readied.
+    private var nearby: [String] {
+        let ids = store.visible.map(\.id)
+        guard store.connected, isVisible, let index = currentID == nil ? ids.indices.first : ids.firstIndex(where: { $0 == currentID }) else { return [] }
+        return [index, index + 1, index - 1].filter(ids.indices.contains).map { ids[$0] }
     }
 
     private var notConnected: some View {
@@ -148,6 +181,7 @@ struct FeedView: View {
 
 struct VideoCard: View {
     @EnvironmentObject private var store: FeedStore
+    @EnvironmentObject private var pool: PlayerPool
     let video: Video
     let playing: Bool
     var play: () -> Void
@@ -155,20 +189,23 @@ struct VideoCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             GeometryReader { geometry in
-                if playing {
-                    YouTubePlayer(videoID: video.id, onStarted: { store.didWatch(video) }, onFailure: { playerError = $0 }, onBlocked: { store.skipUnplayable(video) })
-                        .frame(width: geometry.size.width, height: geometry.size.height)
-                } else {
+                // The thumbnail stays underneath, so there is no blank moment before the player draws.
+                ZStack {
                     Button(action: play) {
                         ZStack {
-                            Rectangle().fill(Palette.card)
+                            Rectangle().fill(playing ? Color.black : Palette.card)
                             AsyncImage(url: video.thumbnail) { image in image.resizable().scaledToFit() }
                                 placeholder: { Image(systemName: video.interest.symbol).font(.system(size: 65)).foregroundStyle(.secondary) }
-                            Image(systemName: "play.circle.fill").font(.system(size: 58)).symbolRenderingMode(.palette)
-                                .foregroundStyle(.black, Palette.accent)
+                            if !playing && !store.autoplay {
+                                Image(systemName: "play.circle.fill").font(.system(size: 58)).symbolRenderingMode(.palette)
+                                    .foregroundStyle(.black, Palette.accent)
+                            }
                         }
                     }.buttonStyle(.plain).accessibilityLabel("Play \(video.title)")
-                }
+                    if playing {
+                        YouTubePlayer(pool: pool, videoID: video.id, onStarted: { store.didWatch(video) }, onFailure: { playerError = $0 })
+                    }
+                }.frame(width: geometry.size.width, height: geometry.size.height)
             }.frame(minHeight: 210).layoutPriority(1)
             if let playerError {
                 Text(playerError).font(.caption).foregroundStyle(.secondary)

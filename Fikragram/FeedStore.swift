@@ -90,7 +90,7 @@ import SwiftUI
         if !judging { startJudging() }
     }
     /// The owner doesn't allow this video outside YouTube. Skip it without counting it as a dislike.
-    func skipUnplayable(_ video: Video) { hidden.insert(video.id); persist() }
+    func skipUnplayable(_ id: String) { hidden.insert(id); persist() }
 
     func connectYouTube() async {
         connected = true
@@ -255,6 +255,9 @@ import SwiftUI
         guard OnDeviceJudge.isAvailable else { return }
         judgeTask?.cancel()
         judgeTask = Task { [weak self] in
+            // Let the swipe and the video start finish before using the processor for scoring.
+            try? await Task.sleep(nanoseconds: 3_000_000_000)
+            guard !Task.isCancelled else { return }
             var failures = 0
             var attempted: Set<String> = []
             while !Task.isCancelled, failures < 3 {
@@ -270,7 +273,6 @@ import SwiftUI
                         self.videos[index].modelScore = verdict.score
                         self.videos[index].takeaway = verdict.takeaway
                     }
-                    if attempted.count % 5 == 0 { self.persist() }
                 } catch { failures += 1 }
             }
             guard !Task.isCancelled, let self else { return }
@@ -304,7 +306,27 @@ import SwiftUI
         } else { interests.insert(interest) }
         persist()
     }
+    private var saveTask: Task<Void, Never>?
+    /// Saves shortly after the last change. Writing hundreds of videos right as one starts made it stutter.
     func persist() {
+        saveTask?.cancel()
+        saveTask = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 1_500_000_000)
+            guard !Task.isCancelled, let self else { return }
+            self.saveSettings()
+            let catalog = Array(self.videos.prefix(800))
+            let data = await Task.detached(priority: .utility) { try? JSONEncoder().encode(catalog) }.value
+            guard !Task.isCancelled else { return }
+            self.defaults.set(data, forKey: "catalog")
+        }
+    }
+    /// Called when the app leaves the screen, so nothing waits in memory.
+    func saveNow() {
+        saveTask?.cancel()
+        saveSettings()
+        defaults.set(try? JSONEncoder().encode(Array(videos.prefix(800))), forKey: "catalog")
+    }
+    private func saveSettings() {
         defaults.set(interests.map(\.rawValue).sorted(), forKey: "interests")
         defaults.set(Array(liked), forKey: "liked")
         defaults.set(Array(hidden), forKey: "hidden")
@@ -317,7 +339,6 @@ import SwiftUI
         defaults.set(variants, forKey: "variants")
         defaults.set(try? JSONEncoder().encode(taste), forKey: "taste")
         defaults.set(try? JSONEncoder().encode(saved), forKey: "saved")
-        defaults.set(try? JSONEncoder().encode(Array(videos.prefix(800))), forKey: "catalog")
     }
     private func decode(_ name: String) -> [Video] {
         guard let data = defaults.data(forKey: name) else { return [] }
