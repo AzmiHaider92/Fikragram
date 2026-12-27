@@ -3,98 +3,146 @@ import SwiftUI
 struct RootView: View {
     @EnvironmentObject private var store: FeedStore
     @State private var tab = UserDefaults.standard.integer(forKey: "startTab")
-    @State private var preferences = false
     var body: some View {
         TabView(selection: $tab) {
-            FeedView(isVisible: tab == 0 && !preferences)
+            FeedView(isVisible: tab == 0, openSettings: { tab = 3 })
                 .tabItem { Label("Feed", systemImage: "play.rectangle") }.tag(0)
             ExploreView { interest in store.topic = interest; tab = 0 }
                 .tabItem { Label("Explore", systemImage: "sparkle.magnifyingglass") }.tag(1)
-            SavedView(isVisible: tab == 2 && !preferences)
+            SavedView(isVisible: tab == 2)
                 .tabItem { Label("Saved", systemImage: "bookmark") }.tag(2)
-            PreferencesView().tabItem { Label("You", systemImage: "person.crop.circle") }.tag(3)
+            SettingsView(showFeed: { store.topic = nil; tab = 0 })
+                .tabItem { Label("Settings", systemImage: "gearshape") }.tag(3)
         }
         .toolbarBackground(Palette.background, for: .tabBar)
         .toolbarBackground(.visible, for: .tabBar)
-        .sheet(isPresented: $preferences) { PreferencesView() }
-        .onAppear { if !store.connected { preferences = true } }
-        .task { if store.connected && store.videos.isEmpty { await store.loadMore() } }
+        .task { await store.start() }
     }
 }
+
+/// The app's logo, drawn with the same proportions as the icon.
+struct BrandMark: Shape {
+    func path(in rect: CGRect) -> Path {
+        let scale = min(rect.width / 234, rect.height / 205)
+        func point(_ x: CGFloat, _ y: CGFloat) -> CGPoint {
+            CGPoint(x: rect.midX + (x - 175.6) * scale, y: rect.midY + (y - 167) * scale)
+        }
+        var path = Path()
+        path.move(to: point(63, 165)); path.addLine(to: point(103, 165)); path.addLine(to: point(103, 192.2))
+        path.addArc(center: point(175.6, 192.2), radius: 72.6 * scale, startAngle: .degrees(180), endAngle: .degrees(0), clockwise: true)
+        path.addLine(to: point(248.2, 165)); path.addLine(to: point(288, 165))
+        for (from, to) in [(point(175.6, 69.5), point(175.6, 98.5)), (point(93.5, 93.5), point(114.5, 114)), (point(257.8, 93.5), point(236.8, 114))] {
+            path.move(to: from); path.addLine(to: to)
+        }
+        return path.strokedPath(StrokeStyle(lineWidth: 18.4 * scale, lineCap: .round, lineJoin: .round))
+    }
+}
+
+/// Changes whenever a different video should start by itself.
+private struct AutoplayKey: Equatable { let id: String?; let on: Bool }
 
 struct FeedView: View {
     @EnvironmentObject private var store: FeedStore
     let isVisible: Bool
+    var openSettings: () -> Void
     @State private var currentID: String?
     @State private var playingID: String?
     var body: some View {
         VStack(spacing: 0) {
-            HStack {
-                Label("Fikragram", systemImage: "sun.max.fill").font(.system(size: 26, weight: .bold, design: .rounded))
+            HStack(spacing: 10) {
+                BrandMark().fill(Palette.accent).frame(width: 34, height: 30).accessibilityHidden(true)
+                Text("Fikragram").font(.system(size: 26, weight: .bold, design: .rounded))
                 Spacer()
-                if store.loading || store.judging { ProgressView().accessibilityLabel("Checking videos") }
-                Button { Task { playingID = nil; await store.refresh(); currentID = store.visible.first?.id } } label: { Image(systemName: "arrow.clockwise") }
-                    .accessibilityLabel("Refresh feed").padding(.leading, 12)
-            }.padding(.horizontal, 22).padding(.top, 12).padding(.bottom, 10)
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 9) {
-                    TopicChip(title: "For you", selected: store.topic == nil) { store.topic = nil }
-                    ForEach(Interest.allCases.filter { store.interests.contains($0) }) { interest in
-                        TopicChip(title: interest.title, selected: store.topic == interest) { store.topic = interest }
-                    }
-                }.padding(.horizontal, 22).padding(.bottom, 12)
-            }
-            if store.visible.isEmpty {
-                Spacer()
-                VStack(spacing: 16) {
-                    Image(systemName: "sun.max").font(.system(size: 54, weight: .ultraLight)).foregroundStyle(Palette.yellow)
-                    Text(store.connected ? "A little curiosity goes a long way." : "Get your spark back.")
-                        .font(.title2.bold()).multilineTextAlignment(.center)
-                    Text(store.message ?? (store.connected ? "We’re finding short videos for your interests." : "Choose your interests and connect YouTube in You to start your automatic feed."))
-                        .foregroundStyle(.secondary).multilineTextAlignment(.center)
-                    if store.loading { ProgressView() }
-                    else if store.connected {
-                        Button("Find videos") { Task { await store.loadMore() } }.buttonStyle(.borderedProminent).foregroundStyle(.black)
-                    }
-                }.padding(30)
-                Spacer()
-            } else {
-                ScrollView(.vertical) {
-                    LazyVStack(spacing: 0) {
-                        ForEach(store.visible) { video in
-                            VideoCard(video: video, playing: isVisible && playingID == video.id && currentID == video.id,
-                                      play: { playingID = video.id; currentID = video.id })
-                                .containerRelativeFrame(.vertical)
-                                .id(video.id)
-                                .onAppear { store.didShow(video) }
-                        }
-                        VStack(spacing: 12) {
-                            if store.loading { ProgressView("Finding more…") }
-                            else {
-                                Text(store.message ?? (store.hasMore ? "Ready for another discovery?" : "You’re caught up for now."))
-                                    .foregroundStyle(.secondary).multilineTextAlignment(.center)
-                                Button(store.hasMore ? "Find more" : "Refresh discoveries") {
-                                    Task { if store.hasMore { await store.loadMore() } else { await store.refresh() } }
-                                }.buttonStyle(.bordered)
-                            }
-                        }.padding(25).frame(maxWidth: .infinity).containerRelativeFrame(.vertical).id("feed-end")
-                    }.scrollTargetLayout()
+                if store.loading { ProgressView() }
+                if store.connected {
+                    Button { Task { playingID = nil; await store.refresh(); currentID = store.visible.first?.id } } label: { Image(systemName: "arrow.clockwise") }
+                        .accessibilityLabel("Refresh feed").padding(.leading, 12)
                 }
-                .scrollIndicators(.hidden)
-                .scrollTargetBehavior(.paging)
-                .scrollPosition(id: $currentID)
-                .onChange(of: currentID) { _, id in
-                    if playingID != id { playingID = nil }
-                    let last = store.visible.suffix(3).map(\.id)
-                    if id == "feed-end" || (id.map { last.contains($0) } ?? false) {
-                        Task { await store.loadMore() }
+            }.padding(.horizontal, 22).padding(.top, 12).padding(.bottom, 10)
+            if store.connected { connectedFeed } else { notConnected }
+        }
+        .background(Palette.background)
+        .task(id: AutoplayKey(id: currentID ?? store.visible.first?.id, on: isVisible && store.autoplay && store.connected)) {
+            guard isVisible, store.autoplay, store.connected, let id = currentID ?? store.visible.first?.id, id != "feed-end" else { return }
+            // Wait for the swipe to settle, so passing a video doesn't start it.
+            try? await Task.sleep(nanoseconds: 400_000_000)
+            guard !Task.isCancelled else { return }
+            currentID = id
+            playingID = id
+        }
+        .onChange(of: isVisible) { _, visible in if !visible { playingID = nil } }
+        .onChange(of: store.topic) { _, _ in currentID = nil; playingID = nil }
+    }
+
+    private var notConnected: some View {
+        VStack(spacing: 18) {
+            Spacer()
+            BrandMark().fill(Palette.accent).frame(width: 110, height: 96).accessibilityHidden(true)
+            Text("You’re not connected").font(.title2.bold())
+            Text("Connect YouTube and your feed fills with short videos worth your time. No account or key needed.")
+                .foregroundStyle(.secondary).multilineTextAlignment(.center)
+            Button { Task { await store.connectYouTube() } } label: {
+                Label("Connect YouTube", systemImage: "play.rectangle.fill").font(.headline).padding(.horizontal, 14).padding(.vertical, 6)
+            }.buttonStyle(.borderedProminent).foregroundStyle(.black)
+            Button("See all connections", action: openSettings).font(.subheadline)
+            Spacer()
+        }.padding(30).frame(maxWidth: .infinity)
+    }
+
+    @ViewBuilder private var connectedFeed: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 9) {
+                TopicChip(title: "For you", selected: store.topic == nil) { store.topic = nil }
+                ForEach(Interest.allCases.filter { store.interests.contains($0) }) { interest in
+                    TopicChip(title: interest.title, selected: store.topic == interest) { store.topic = interest }
+                }
+            }.padding(.horizontal, 22).padding(.bottom, 12)
+        }
+        if store.visible.isEmpty {
+            VStack(spacing: 16) {
+                Spacer()
+                if store.loading {
+                    ProgressView().controlSize(.large)
+                    Text("Filling your feed…").font(.title3.bold())
+                } else {
+                    Text(store.message ?? "No videos here yet.").foregroundStyle(.secondary).multilineTextAlignment(.center)
+                    Button("Try again") { Task { await store.refresh() } }.buttonStyle(.borderedProminent).foregroundStyle(.black)
+                    Button("Settings", action: openSettings).font(.subheadline)
+                }
+                Spacer()
+            }.padding(30).frame(maxWidth: .infinity)
+        } else {
+            ScrollView(.vertical) {
+                LazyVStack(spacing: 0) {
+                    ForEach(store.visible) { video in
+                        VideoCard(video: video, playing: isVisible && playingID == video.id && currentID == video.id,
+                                  play: { currentID = video.id; playingID = video.id })
+                            .containerRelativeFrame(.vertical)
+                            .id(video.id)
+                            .onAppear { store.didShow(video) }
                     }
+                    VStack(spacing: 12) {
+                        if store.loading { ProgressView("Finding more…") }
+                        else {
+                            Text(store.message ?? "You’re caught up for now.").foregroundStyle(.secondary).multilineTextAlignment(.center)
+                            Button("Check for new videos") {
+                                Task { if store.hasMore { await store.loadMore() } else { await store.refresh(); currentID = store.visible.first?.id } }
+                            }.buttonStyle(.bordered)
+                        }
+                    }.padding(25).frame(maxWidth: .infinity).containerRelativeFrame(.vertical).id("feed-end")
+                }.scrollTargetLayout()
+            }
+            .scrollIndicators(.hidden)
+            .scrollTargetBehavior(.paging)
+            .scrollPosition(id: $currentID)
+            .onChange(of: currentID) { _, id in
+                if playingID != id { playingID = nil }
+                let last = store.visible.suffix(3).map(\.id)
+                if id == "feed-end" || (id.map { last.contains($0) } ?? false) {
+                    Task { await store.loadMore() }
                 }
             }
         }
-        .background(Palette.background)
-        .onChange(of: isVisible) { _, visible in if !visible { playingID = nil } }
-        .onChange(of: store.topic) { _, _ in currentID = nil; playingID = nil }
     }
 }
 
@@ -108,7 +156,7 @@ struct VideoCard: View {
         VStack(alignment: .leading, spacing: 14) {
             GeometryReader { geometry in
                 if playing {
-                    YouTubePlayer(videoID: video.id, onStarted: { store.didWatch(video) }, onFailure: { playerError = $0 })
+                    YouTubePlayer(videoID: video.id, onStarted: { store.didWatch(video) }, onFailure: { playerError = $0 }, onBlocked: { store.skipUnplayable(video) })
                         .frame(width: geometry.size.width, height: geometry.size.height)
                 } else {
                     Button(action: play) {
@@ -117,7 +165,7 @@ struct VideoCard: View {
                             AsyncImage(url: video.thumbnail) { image in image.resizable().scaledToFit() }
                                 placeholder: { Image(systemName: video.interest.symbol).font(.system(size: 65)).foregroundStyle(.secondary) }
                             Image(systemName: "play.circle.fill").font(.system(size: 58)).symbolRenderingMode(.palette)
-                                .foregroundStyle(.black, Palette.yellow)
+                                .foregroundStyle(.black, Palette.accent)
                         }
                     }.buttonStyle(.plain).accessibilityLabel("Play \(video.title)")
                 }
@@ -127,13 +175,13 @@ struct VideoCard: View {
             }
             HStack {
                 Label("YouTube", systemImage: "play.rectangle.fill").font(.caption.bold()).foregroundStyle(.secondary)
-                Text("· \(video.interest.title) · \(video.duration) · Useful \(video.score)").font(.caption).foregroundStyle(.secondary)
+                Text("· " + [video.interest.title, video.duration, "Useful \(video.score)"].filter { !$0.isEmpty }.joined(separator: " · ")).font(.caption).foregroundStyle(.secondary)
                 Spacer()
                 Link(destination: video.watchURL) { Image(systemName: "arrow.up.right") }.accessibilityLabel("Open on YouTube")
             }
             Text(video.title).font(.title3.bold()).lineLimit(2)
             if let takeaway = video.takeaway, !takeaway.isEmpty {
-                Label(takeaway, systemImage: "sparkles").font(.subheadline).foregroundStyle(Palette.yellow).lineLimit(2)
+                Label(takeaway, systemImage: "sparkles").font(.subheadline).foregroundStyle(Palette.accent).lineLimit(2)
             }
             Text(video.creator).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
             HStack(spacing: 24) {
@@ -161,7 +209,7 @@ struct TopicChip: View {
     var body: some View {
         Button(action: action) {
             Text(title).font(.subheadline.weight(.medium)).padding(.horizontal, 17).padding(.vertical, 10)
-                .background(selected ? Palette.yellow : Palette.card, in: Capsule())
+                .background(selected ? Palette.accent : Palette.card, in: Capsule())
                 .foregroundStyle(selected ? .black : .white)
         }.buttonStyle(.plain).accessibilityAddTraits(selected ? .isSelected : [])
     }
@@ -184,7 +232,7 @@ struct ExploreView: View {
                                 Task { await store.loadMore() }
                             } label: {
                                 VStack(alignment: .leading, spacing: 24) {
-                                    Image(systemName: interest.symbol).font(.system(size: 38, weight: .light)).foregroundStyle(Palette.yellow)
+                                    Image(systemName: interest.symbol).font(.system(size: 38, weight: .light)).foregroundStyle(Palette.accent)
                                     Text(interest.title).font(.headline).foregroundStyle(.white)
                                 }.frame(maxWidth: .infinity, alignment: .leading).padding(22)
                                     .background(Palette.card, in: RoundedRectangle(cornerRadius: 24))
@@ -212,10 +260,10 @@ struct SavedView: View {
                     List(store.saved) { video in
                         Button { selection = video } label: {
                             HStack(spacing: 14) {
-                                Image(systemName: video.interest.symbol).foregroundStyle(Palette.yellow).frame(width: 34)
+                                Image(systemName: video.interest.symbol).foregroundStyle(Palette.accent).frame(width: 34)
                                 VStack(alignment: .leading, spacing: 6) {
                                     Text(video.title).foregroundStyle(.primary).lineLimit(2)
-                                    Text("\(video.creator) · \(video.duration)").font(.caption).foregroundStyle(.secondary)
+                                    Text([video.creator, video.duration].filter { !$0.isEmpty }.joined(separator: " · ")).font(.caption).foregroundStyle(.secondary)
                                 }
                             }.padding(.vertical, 8)
                         }.swipeActions { Button("Unsave", role: .destructive) { store.toggleSaved(video) } }

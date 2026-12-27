@@ -3,14 +3,19 @@ import SwiftUI
 @MainActor final class FeedStore: ObservableObject {
     @Published var videos: [Video] = []
     @Published var saved: [Video] = []
-    @Published var interests: Set<Interest> = [.science, .drawing, .photography]
+    @Published var interests = Set(Interest.allCases)
     @Published var liked: Set<String> = []
     @Published var hidden: Set<String> = []
     @Published var watched: Set<String> = []
     @Published var hideWatched = true
     @Published var loading = false
     @Published var message: String?
+    /// YouTube works without an account or key. A key only adds wider search.
     @Published var connected = false
+    @Published var hasKey = false
+    @Published var autoplay = true
+    private var loadedTopics: Set<Interest> = []
+    private let feed = ShortsFeed()
     @Published var topic: Interest?
     @Published var strictness: Strictness = .balanced
     @Published var taste = Taste()
@@ -31,7 +36,9 @@ import SwiftUI
 
     init() {
         key = KeyStore.read()
-        connected = !key.isEmpty
+        hasKey = !key.isEmpty
+        connected = hasKey || defaults.bool(forKey: "youtubeConnected")
+        autoplay = defaults.object(forKey: "autoplay") as? Bool ?? true
         if let names = defaults.array(forKey: "interests") as? [String] {
             let restored = Set(names.compactMap(Interest.init(rawValue:)))
             if !restored.isEmpty { interests = restored }
@@ -48,6 +55,14 @@ import SwiftUI
         videos = FeedRules.fresh(decode("catalog"))
         #if DEBUG
         if defaults.bool(forKey: "demo") { loadDemo(); return }
+        if defaults.bool(forKey: "autoConnect") {
+            Task {
+                await connectYouTube()
+                print("CHECK feed visible=\(visible.count) of \(videos.count) message=\(message ?? "none")")
+                for video in visible.prefix(12) { print("CHECK card \(video.interest.rawValue) | \(video.creator) | \(video.score) | \(video.title)") }
+                fflush(stdout)
+            }
+        }
         #endif
         persist()
         startJudging()
@@ -62,17 +77,33 @@ import SwiftUI
     }
     private var searchable: Set<Interest> { topic.map { [$0] } ?? interests }
     var hasMore: Bool {
-        !searchable.isSubset(of: exhausted) && connected
+        connected && (!searchable.isSubset(of: loadedTopics) || (hasKey && !searchable.isSubset(of: exhausted)))
     }
-    func didShow(_ video: Video) { shown.insert(video.id) }
-    var connectionLabel: String { connected ? "Key saved" : "Not connected" }
+    func didShow(_ video: Video) {
+        shown.insert(video.id)
+        if !judging { startJudging() }
+    }
+    /// The owner doesn't allow this video outside YouTube. Skip it without counting it as a dislike.
+    func skipUnplayable(_ video: Video) { hidden.insert(video.id); persist() }
 
-    func connect(_ input: String) async {
+    func connectYouTube() async {
+        connected = true
+        persist()
+        await refresh()
+    }
+    /// Called at launch: shows the cached feed at once and checks for new videos every couple of hours.
+    func start() async {
+        guard connected else { return }
+        let last = defaults.object(forKey: "lastRefresh") as? Date ?? .distantPast
+        if videos.isEmpty || Date().timeIntervalSince(last) > 2 * 3600 { await refresh() }
+    }
+    func addSearchKey(_ input: String) async {
         let input = input.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !input.isEmpty else { message = "Enter a YouTube Data API key first."; return }
         do {
             try KeyStore.save(input)
             key = input
+            hasKey = true
             connected = true
             await refresh()
         } catch { message = error.localizedDescription }
@@ -83,6 +114,8 @@ import SwiftUI
         judging = false
         KeyStore.remove()
         key = ""
+        hasKey = false
+        loadedTopics = []
         connected = false
         videos = []
         pages = [:]
@@ -98,11 +131,12 @@ import SwiftUI
         shown = []
         newestFirst = true
         // Move each topic to its next search so a refresh brings different videos.
-        for interest in interests where pages[interest] != nil || exhausted.contains(interest) {
+        for interest in Interest.allCases where pages[interest] != nil || exhausted.contains(interest) {
             variants[interest.rawValue, default: 0] += 1
         }
         pages = [:]
         exhausted = []
+        loadedTopics = []
         turn = 0
         loading = false
         message = nil
@@ -114,9 +148,6 @@ import SwiftUI
         loading = true
         let requestGeneration = generation
         defer { if generation == requestGeneration { loading = false } }
-        let available = Interest.allCases.filter { searchable.contains($0) && !exhausted.contains($0) }
-        guard !available.isEmpty else { return }
-        let visibleBefore = visible.count
         // Searches finish as one ranked batch. A failure still keeps what was already found.
         var batch: [Video] = []
         defer {
@@ -128,13 +159,36 @@ import SwiftUI
                 // After a refresh the new batch goes on top; while scrolling it goes at the end.
                 videos = newestFirst ? Array(merged[oldCount...] + merged[..<oldCount]) : merged
                 newestFirst = false
-                if message == nil && visible.count == visibleBefore {
-                    message = "Nothing new passed your usefulness filter this time. Try again, or relax the filter in You."
+                if message == nil && visible.isEmpty {
+                    message = "Nothing passed your usefulness filter. Try a more relaxed setting or more topics."
                 }
                 persist()
                 startJudging()
             }
         }
+        // First the hand-picked channels, all at once. These are free and unlimited.
+        let missing = searchable.subtracting(loadedTopics)
+        if !missing.isEmpty {
+            let feed = self.feed
+            let results = await withTaskGroup(of: (Interest, [Video]?).self) { group in
+                for source in Source.all where missing.contains(source.interest) {
+                    group.addTask { (source.interest, try? await feed.load(source)) }
+                }
+                var all: [(Interest, [Video]?)] = []
+                for await result in group { all.append(result) }
+                return all
+            }
+            guard requestGeneration == generation else { return }
+            // Shuffled so that equal scores don't always favor the same channel.
+            batch = results.flatMap { $0.1 ?? [] }.shuffled()
+            loadedTopics.formUnion(results.filter { $0.1 != nil }.map(\.0))
+            if batch.isEmpty { message = "Couldn’t reach YouTube. Check your connection and try again." }
+            else { message = nil; defaults.set(Date(), forKey: "lastRefresh") }
+            return
+        }
+        guard hasKey else { return }
+        let available = Interest.allCases.filter { searchable.contains($0) && !exhausted.contains($0) }
+        guard !available.isEmpty else { return }
         // Bounded work: avoid burning through quota when a page has no usable results.
         for offset in 0..<min(available.count, 3) {
             let interest = available[(turn + offset) % available.count]
@@ -198,7 +252,8 @@ import SwiftUI
             var failures = 0
             var attempted: Set<String> = []
             while !Task.isCancelled, failures < 3 {
-                guard let self, let next = self.visible.first(where: { $0.modelScore == nil && !attempted.contains($0.id) }) else { break }
+                guard let self, let next = self.visible.lazy.filter({ !self.shown.contains($0.id) }).prefix(15)
+                    .first(where: { $0.modelScore == nil && !attempted.contains($0.id) }) else { break }
                 attempted.insert(next.id)
                 self.judging = true
                 do {
@@ -249,12 +304,14 @@ import SwiftUI
         defaults.set(Array(hidden), forKey: "hidden")
         defaults.set(Array(watched), forKey: "watched")
         defaults.set(hideWatched, forKey: "hideWatched")
+        defaults.set(connected, forKey: "youtubeConnected")
+        defaults.set(autoplay, forKey: "autoplay")
         defaults.set(strictness.rawValue, forKey: "strictness")
         defaults.set(Array(blockedCreators), forKey: "blockedCreators")
         defaults.set(variants, forKey: "variants")
         defaults.set(try? JSONEncoder().encode(taste), forKey: "taste")
         defaults.set(try? JSONEncoder().encode(saved), forKey: "saved")
-        defaults.set(try? JSONEncoder().encode(Array(videos.prefix(300))), forKey: "catalog")
+        defaults.set(try? JSONEncoder().encode(Array(videos.prefix(800))), forKey: "catalog")
     }
     private func decode(_ name: String) -> [Video] {
         guard let data = defaults.data(forKey: name) else { return [] }

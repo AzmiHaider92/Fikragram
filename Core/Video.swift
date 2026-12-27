@@ -45,13 +45,15 @@ struct Video: Codable, Identifiable, Hashable {
     var rulesScore: Int? = nil
     var modelScore: Int? = nil
     var takeaway: String? = nil
+    var publishedAt: Date? = nil
     var creatorKey: String { creatorID ?? creator }
     var score: Int {
         let rules = rulesScore ?? 50
         return modelScore.map { Usefulness.combined(rules: rules, model: $0) } ?? rules
     }
     var watchURL: URL { URL(string: "https://www.youtube.com/watch?v=\(id)")! }
-    var duration: String { String(format: "%d:%02d", seconds / 60, seconds % 60) }
+    /// Empty when unknown: channel feeds don't include a length.
+    var duration: String { seconds == 0 ? "" : String(format: "%d:%02d", seconds / 60, seconds % 60) }
 }
 
 enum FeedRules {

@@ -29,8 +29,11 @@ enum Usefulness {
     ]
     private static let bait = [
         "wait for it", "wait for the end", "won't believe", "won’t believe", "gone wrong", "watch till the end",
-        "watch until the end", "get rich", "make money fast", "shocking", "only 1%", "like and subscribe"
+        "watch until the end", "get rich", "make money fast", "shocking", "only 1%", "paid content", "giveaway", "free money", "merch", "pre-order", "like and subscribe"
     ]
+
+    /// Hand-picked channels start ahead of unknown search results.
+    static let trustedBonus = 12
 
     static func words(_ text: String) -> [String] {
         text.lowercased().components(separatedBy: CharacterSet.alphanumerics.inverted).filter { !$0.isEmpty }
@@ -59,7 +62,7 @@ enum Usefulness {
         if letters.count > 10, Double(letters.filter(\.isUppercase).count) / Double(letters.count) > 0.7 { score -= 10 }
         if title.filter({ $0 == "#" }).count > 3 { score -= 8 }
         if title.filter({ $0 == "!" }).count > 2 { score -= 6 }
-        if seconds < 10 { score -= 8 }
+        if (1..<10).contains(seconds) { score -= 8 }
         return min(100, max(0, score))
     }
 
@@ -106,18 +109,24 @@ struct Taste: Codable, Equatable {
 }
 
 enum FeedRanker {
+    private static func freshness(_ video: Video, now: Date) -> Double {
+        guard let date = video.publishedAt else { return 0 }
+        let days = now.timeIntervalSince(date) / 86400
+        return days < 7 ? 8 : days < 30 ? 4 : 0
+    }
     /// Best first, while avoiding runs of the same topic or creator.
-    static func order(_ videos: [Video], taste: Taste) -> [Video] {
-        var pool = videos.map { (video: $0, points: Double($0.score) + taste.affinity($0)) }
+    static func order(_ videos: [Video], taste: Taste, now: Date = Date()) -> [Video] {
+        var pool = videos.map { (video: $0, points: Double($0.score) + taste.affinity($0) + freshness($0, now: now)) }
         var result: [Video] = []
         while !pool.isEmpty {
             let recentCreators = Set(result.suffix(3).map(\.creatorKey))
             let lastTopic = result.last?.interest
+            let recentTopics = Set(result.suffix(3).map(\.interest))
             var best = 0
             var bestPoints = -Double.infinity
             for (index, item) in pool.enumerated() {
                 var points = item.points
-                if item.video.interest == lastTopic { points -= 12 }
+                if item.video.interest == lastTopic { points -= 12 } else if recentTopics.contains(item.video.interest) { points -= 6 }
                 if recentCreators.contains(item.video.creatorKey) { points -= 30 }
                 if points > bestPoints { best = index; bestPoints = points }
             }

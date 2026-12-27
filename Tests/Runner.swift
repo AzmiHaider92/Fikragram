@@ -56,6 +56,22 @@ final class StubProtocol: URLProtocol {
         let old = Data(#"{"id":"abcdefghijk","title":"Old","creator":"T","seconds":30,"interest":"science","discoveredAt":0}"#.utf8)
         expect((try? JSONDecoder().decode(Video.self, from: old))?.score == 50, "version 0.1 saves still load")
 
+        let xml = """
+        <feed xmlns:yt="y" xmlns:media="m"><title>Short videos</title><author><name>X</name></author>
+        <entry><yt:videoId>QazQbr7aFWo</yt:videoId><title>Salt &amp; ice explained</title><published>2026-12-15T14:00:07+00:00</published>
+        <media:group><media:title>Other</media:title><media:description>Why it melts</media:description></media:group></entry>
+        <entry><yt:videoId>bad</yt:videoId><title>Broken</title></entry></feed>
+        """
+        let parsed = ShortsFeed.parse(Data(xml.utf8), source: Source.all[0])
+        expect(parsed.count == 1 && parsed[0].title == "Salt & ice explained" && parsed[0].summary == "Why it melts", "channel feed parsing")
+        expect(parsed[0].publishedAt != nil && parsed[0].duration.isEmpty && parsed[0].score >= Strictness.balanced.minimum, "channel feed details")
+        expect(Set(Source.all.map(\.id)).count == Source.all.count && Source.all.allSatisfy { $0.id.count == 24 }, "channel list is valid")
+        expect(Set(Source.all.map(\.interest)) == Set(Interest.allCases), "every topic has channels")
+        // Real feeds, no key: what a person gets from one tap on Connect.
+        var live = 0, working = 0
+        for source in Source.all { if let videos = try? await ShortsFeed().load(source), !videos.isEmpty { live += videos.count; working += 1 } }
+        print("LIVE: \(working) of \(Source.all.count) channels, \(live) videos")
+
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [StubProtocol.self]
         let service = YouTubeService(session: URLSession(configuration: configuration))

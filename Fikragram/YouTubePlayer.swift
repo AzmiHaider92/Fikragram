@@ -5,8 +5,9 @@ struct YouTubePlayer: UIViewRepresentable {
     let videoID: String
     var onStarted: () -> Void
     var onFailure: (String) -> Void
+    var onBlocked: () -> Void
 
-    func makeCoordinator() -> Coordinator { Coordinator(onStarted: onStarted, onFailure: onFailure) }
+    func makeCoordinator() -> Coordinator { Coordinator(onStarted: onStarted, onFailure: onFailure, onBlocked: onBlocked) }
 
     func makeUIView(context: Context) -> WKWebView {
         let configuration = WKWebViewConfiguration()
@@ -55,12 +56,19 @@ struct YouTubePlayer: UIViewRepresentable {
         var loadedID: String?
         let onStarted: () -> Void
         let onFailure: (String) -> Void
-        init(onStarted: @escaping () -> Void, onFailure: @escaping (String) -> Void) {
+        let onBlocked: () -> Void
+        init(onStarted: @escaping () -> Void, onFailure: @escaping (String) -> Void, onBlocked: @escaping () -> Void) {
             self.onStarted = onStarted
             self.onFailure = onFailure
+            self.onBlocked = onBlocked
         }
         func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
             guard let value = message.body as? String else { return }
+            #if DEBUG
+            print("CHECK player \(loadedID ?? "") \(value)")
+            #endif
+            // 100: removed. 101 and 150: the owner only allows it on YouTube.
+            if ["error:100", "error:101", "error:150"].contains(value) { onBlocked(); return }
             if value == "started" { onStarted() }
             if value.hasPrefix("error:") { onFailure("This video can’t play here. Open it on YouTube or swipe to the next one.") }
         }
