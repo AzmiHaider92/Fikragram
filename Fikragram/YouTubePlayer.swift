@@ -1,6 +1,9 @@
 import SwiftUI
 import WebKit
 
+/// Where a video was when the viewer paused it.
+struct PausedAt: Equatable { let time: Double; let duration: Double }
+
 /// Keeps up to three official YouTube players running and reuses them: the video on screen,
 /// the next one and the previous one. A swipe then only has to press play.
 /// Waiting players are cued, never played, so nothing plays or counts as a view off screen.
@@ -54,19 +57,25 @@ import WebKit
         parking.addSubview(slot.webView)
     }
 
-    func attach(_ id: String, to container: UIView, onStarted: @escaping () -> Void, onFailure: @escaping (String) -> Void) {
+    func attach(_ id: String, to container: UIView, onStarted: @escaping () -> Void,
+                onPaused: @escaping (PausedAt) -> Void, onFailure: @escaping (String) -> Void) {
         let slot = self.slot(for: id)
         #if DEBUG
         print("CHECK attach \(id) prepared=\(slot.isReady)")
         #endif
         for other in slots where other !== slot { other.pause() }
         slot.onStarted = onStarted
+        slot.onPaused = onPaused
         slot.onFailure = onFailure
         slot.webView.frame = container.bounds
         slot.webView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         container.addSubview(slot.webView)
         slot.play()
     }
+
+    func seek(_ id: String, to time: Double) { slots.first { $0.videoID == id }?.seek(to: time) }
+    func resume(_ id: String) { slots.first { $0.videoID == id }?.play() }
+    func tapped(in container: UIView) { slots.first { $0.webView.superview === container }?.tapped() }
 
     func release(_ container: UIView) {
         for slot in slots where slot.webView.superview === container {
@@ -96,6 +105,7 @@ import WebKit
     private var booted = false
     weak var pool: PlayerPool?
     var onStarted: (() -> Void)?
+    var onPaused: ((PausedAt) -> Void)?
     var onFailure: ((String) -> Void)?
     #if DEBUG
     private var playAt = Date()
@@ -133,7 +143,13 @@ import WebKit
         wantsPlay = false
         if isReady { run("pause()") }
     }
-    func clearCallbacks() { onStarted = nil; onFailure = nil }
+    func clearCallbacks() { onStarted = nil; onPaused = nil; onFailure = nil }
+    func seek(to time: Double) { if isReady { run("player.seekTo(\(time),true)") } }
+    /// Gives YouTube's own tap handling a moment. If nothing changed, toggles play and pause.
+    func tapped() {
+        guard isReady, wantsPlay else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in self?.run("tapped()") }
+    }
     private func run(_ script: String) { webView.evaluateJavaScript(script + ";null") }
 
     private func boot() {
@@ -148,17 +164,21 @@ import WebKit
         <link rel="preconnect" href="https://www.youtube.com"><link rel="preconnect" href="https://i.ytimg.com">
         <style>html,body{margin:0;width:100%;height:100%;background:transparent}#player{width:100%;height:100%}</style>
         </head><body><div id="player"></div><script>
-        var player, id='\(videoID)';
+        var player, changed=0, id='\(videoID)';
         function post(event){window.webkit.messageHandlers.player.postMessage(event+'|'+id)}
         function cue(next){id=next;player.cueVideoById(next)}
         function play(next){if(id!==next){id=next;player.loadVideoById(next)}else{player.playVideo()}}
         function pause(){player.pauseVideo()}
+        function tapped(){if(Date.now()-changed<600)return;
+          var s=player.getPlayerState();if(s===1||s===3)player.pauseVideo();else player.playVideo()}
         function onYouTubeIframeAPIReady(){player=new YT.Player('player',{
           videoId:id,width:'100%',height:'100%',
-          playerVars:{playsinline:1,controls:1,autoplay:0,rel:0,origin:'\(origin)'},
+          playerVars:{playsinline:1,controls:0,autoplay:0,rel:0,origin:'\(origin)'},
           events:{onReady:function(){post('ready')},
           onStateChange:function(e){
+            changed=Date.now();
             if(e.data===1)post('started');
+            if(e.data===2)post('paused:'+player.getCurrentTime()+':'+player.getDuration());
             if(e.data===0){player.seekTo(0);player.playVideo()}},
           onError:function(e){post('error:'+e.data)}}
         });}
@@ -186,6 +206,9 @@ import WebKit
             guard wantsPlay else { run("pause()"); return }
             pool?.started(id)
             onStarted?()
+        } else if event.hasPrefix("paused:"), wantsPlay {
+            let numbers = event.split(separator: ":").compactMap { Double($0) }
+            if numbers.count == 2 { onPaused?(PausedAt(time: numbers[0], duration: numbers[1])) }
         } else if ["error:100", "error:101", "error:150"].contains(event) {
             // 100: removed. 101 and 150: the owner only allows it on YouTube.
             pool?.refused(self)
@@ -207,16 +230,30 @@ struct YouTubePlayer: UIViewRepresentable {
     let pool: PlayerPool
     let videoID: String
     var onStarted: () -> Void
+    var onPaused: (PausedAt) -> Void
     var onFailure: (String) -> Void
 
-    final class Coordinator { var videoID: String?; let pool: PlayerPool; init(_ pool: PlayerPool) { self.pool = pool } }
+    @MainActor final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+        var videoID: String?
+        let pool: PlayerPool
+        init(_ pool: PlayerPool) { self.pool = pool }
+        @objc func tapped(_ tap: UITapGestureRecognizer) { if let view = tap.view { pool.tapped(in: view) } }
+        func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
+    }
     func makeCoordinator() -> Coordinator { Coordinator(pool) }
-    func makeUIView(context: Context) -> UIView { UIView() }
+    func makeUIView(context: Context) -> UIView {
+        let view = UIView()
+        let tap = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.tapped(_:)))
+        tap.cancelsTouchesInView = false
+        tap.delegate = context.coordinator
+        view.addGestureRecognizer(tap)
+        return view
+    }
     func updateUIView(_ view: UIView, context: Context) {
         guard context.coordinator.videoID != videoID else { return }
         context.coordinator.videoID = videoID
         pool.release(view)
-        pool.attach(videoID, to: view, onStarted: onStarted, onFailure: onFailure)
+        pool.attach(videoID, to: view, onStarted: onStarted, onPaused: onPaused, onFailure: onFailure)
     }
     static func dismantleUIView(_ view: UIView, coordinator: Coordinator) { coordinator.pool.release(view) }
 }

@@ -309,7 +309,7 @@ import SwiftUI
         topic = nil
     }
     #endif
-    func didWatch(_ video: Video) { watched.insert(video.id); persist() }
+    func didWatch(_ video: Video) { if watched.insert(video.id).inserted { persist() } }
     func toggleInterest(_ interest: Interest) {
         if interests.contains(interest) {
             guard interests.count > 1 else { return }

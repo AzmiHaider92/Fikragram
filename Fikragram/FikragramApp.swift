@@ -12,7 +12,7 @@ import SwiftUI
 }
 
 enum Palette {
-    static let accent = Color(red: 0.486, green: 0.859, blue: 0.647)
+    static let accent = Color(red: 0.16, green: 0.78, blue: 0.49)
     static let background = Color(red: 0.055, green: 0.058, blue: 0.065)
     static let card = Color(red: 0.105, green: 0.11, blue: 0.12)
 }

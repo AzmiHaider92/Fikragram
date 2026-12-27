@@ -27,21 +27,12 @@ struct RootView: View {
     }
 }
 
-/// The app's logo, drawn with the same proportions as the icon.
-struct BrandMark: Shape {
-    func path(in rect: CGRect) -> Path {
-        let scale = min(rect.width / 234, rect.height / 205)
-        func point(_ x: CGFloat, _ y: CGFloat) -> CGPoint {
-            CGPoint(x: rect.midX + (x - 175.6) * scale, y: rect.midY + (y - 167) * scale)
-        }
-        var path = Path()
-        path.move(to: point(63, 165)); path.addLine(to: point(103, 165)); path.addLine(to: point(103, 192.2))
-        path.addArc(center: point(175.6, 192.2), radius: 72.6 * scale, startAngle: .degrees(180), endAngle: .degrees(0), clockwise: true)
-        path.addLine(to: point(248.2, 165)); path.addLine(to: point(288, 165))
-        for (from, to) in [(point(175.6, 69.5), point(175.6, 98.5)), (point(93.5, 93.5), point(114.5, 114)), (point(257.8, 93.5), point(236.8, 114))] {
-            path.move(to: from); path.addLine(to: to)
-        }
-        return path.strokedPath(StrokeStyle(lineWidth: 18.4 * scale, lineCap: .round, lineJoin: .round))
+/// The app icon's artwork, used inside the app.
+struct Logo: View {
+    let size: CGFloat
+    var body: some View {
+        Image("Logo").resizable().frame(width: size, height: size)
+            .clipShape(RoundedRectangle(cornerRadius: size * 0.23, style: .continuous)).accessibilityHidden(true)
     }
 }
 
@@ -58,15 +49,25 @@ struct FeedView: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 10) {
-                BrandMark().fill(Palette.accent).frame(width: 34, height: 30).accessibilityHidden(true)
-                Text("Fikragram").font(.system(size: 26, weight: .bold, design: .rounded))
-                Spacer()
-                if store.loading { ProgressView() }
+                Logo(size: 30)
                 if store.connected {
-                    Button { Task { playingID = nil; await store.refresh(); currentID = store.visible.first?.id } } label: { Image(systemName: "arrow.clockwise") }
-                        .accessibilityLabel("Refresh feed").padding(.leading, 12)
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 7) {
+                            TopicChip(title: "For you", selected: store.topic == nil) { store.topic = nil }
+                            ForEach(Interest.allCases.filter { store.interests.contains($0) }) { interest in
+                                TopicChip(title: interest.title, selected: store.topic == interest) { store.topic = interest }
+                            }
+                        }
+                    }
+                    if store.loading { ProgressView() } else {
+                        Button { Task { playingID = nil; await store.refresh(); currentID = store.visible.first?.id } } label: { Image(systemName: "arrow.clockwise") }
+                            .accessibilityLabel("Refresh feed")
+                    }
+                } else {
+                    Text("Fikragram").font(.system(size: 22, weight: .bold, design: .rounded))
+                    Spacer()
                 }
-            }.padding(.horizontal, 22).padding(.top, 12).padding(.bottom, 10)
+            }.padding(.horizontal, 14).padding(.vertical, 6)
             if store.connected { connectedFeed } else { notConnected }
         }
         .background(Palette.background)
@@ -116,7 +117,7 @@ struct FeedView: View {
     private var notConnected: some View {
         VStack(spacing: 18) {
             Spacer()
-            BrandMark().fill(Palette.accent).frame(width: 110, height: 96).accessibilityHidden(true)
+            Logo(size: 110)
             Text("You’re not connected").font(.title2.bold())
             Text("Connect YouTube and your feed fills with short videos worth your time. No account or key needed.")
                 .foregroundStyle(.secondary).multilineTextAlignment(.center)
@@ -129,14 +130,6 @@ struct FeedView: View {
     }
 
     @ViewBuilder private var connectedFeed: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 9) {
-                TopicChip(title: "For you", selected: store.topic == nil) { store.topic = nil }
-                ForEach(Interest.allCases.filter { store.interests.contains($0) }) { interest in
-                    TopicChip(title: interest.title, selected: store.topic == interest) { store.topic = interest }
-                }
-            }.padding(.horizontal, 22).padding(.bottom, 12)
-        }
         if store.visible.isEmpty {
             VStack(spacing: 16) {
                 Spacer()
@@ -192,56 +185,110 @@ struct VideoCard: View {
     let playing: Bool
     var play: () -> Void
     @State private var playerError: String?
+    /// Set while the viewer has the video paused. The progress bar shows only then.
+    @State private var paused: PausedAt?
+    @State private var details = false
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(spacing: 0) {
             GeometryReader { geometry in
                 // The thumbnail stays underneath, so there is no blank moment before the player draws.
                 ZStack {
+                    Color.black
                     Button(action: play) {
                         ZStack {
-                            Rectangle().fill(playing ? Color.black : Palette.card)
-                            AsyncImage(url: video.thumbnail) { image in image.resizable().scaledToFit() }
-                                placeholder: { Image(systemName: video.interest.symbol).font(.system(size: 65)).foregroundStyle(.secondary) }
+                            // Shorts thumbnails have wide side bars. Filling a tall frame crops those away.
+                            Color.clear.aspectRatio(9 / 16, contentMode: .fit).overlay {
+                                AsyncImage(url: video.thumbnail) { image in image.resizable().scaledToFill() }
+                                    placeholder: { Image(systemName: video.interest.symbol).font(.system(size: 65)).foregroundStyle(.secondary) }
+                            }.clipped()
                             if !playing && !store.autoplay {
                                 Image(systemName: "play.circle.fill").font(.system(size: 58)).symbolRenderingMode(.palette)
                                     .foregroundStyle(.black, Palette.accent)
                             }
-                        }
+                        }.frame(maxWidth: .infinity, maxHeight: .infinity).contentShape(Rectangle())
                     }.buttonStyle(.plain).accessibilityLabel("Play \(video.title)")
                     if playing {
-                        YouTubePlayer(pool: pool, videoID: video.id, onStarted: { store.didWatch(video) }, onFailure: { playerError = $0 })
+                        YouTubePlayer(pool: pool, videoID: video.id,
+                                      onStarted: { paused = nil; store.didWatch(video) },
+                                      onPaused: { paused = $0 },
+                                      onFailure: { playerError = $0 })
                     }
-                }.frame(width: geometry.size.width, height: geometry.size.height)
-            }.frame(minHeight: 210).layoutPriority(1)
-            if let playerError {
-                Text(playerError).font(.caption).foregroundStyle(.secondary)
+                }
+                .frame(width: geometry.size.width, height: geometry.size.height)
+                #if DEBUG
+                .onAppear { print("CHECK layout video area \(Int(geometry.size.width))x\(Int(geometry.size.height)) of screen \(Int(UIScreen.main.bounds.width))x\(Int(UIScreen.main.bounds.height))") }
+                #endif
             }
-            HStack {
-                Label("YouTube", systemImage: "play.rectangle.fill").font(.caption.bold()).foregroundStyle(.secondary)
-                Text("· " + [video.interest.title, video.duration, "Useful \(video.score)"].filter { !$0.isEmpty }.joined(separator: " · ")).font(.caption).foregroundStyle(.secondary)
-                Spacer()
-                Link(destination: video.watchURL) { Image(systemName: "arrow.up.right") }.accessibilityLabel("Open on YouTube")
-            }
-            Text(video.title).font(.title3.bold()).lineLimit(2)
-            if let takeaway = video.takeaway, !takeaway.isEmpty {
-                Label(takeaway, systemImage: "sparkles").font(.subheadline).foregroundStyle(Palette.accent).lineLimit(2)
-            }
-            Text(video.creator).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
-            HStack(spacing: 24) {
-                Button { store.toggleLike(video) } label: {
-                    Label("More like this", systemImage: store.liked.contains(video.id) ? "heart.fill" : "heart")
-                }.accessibilityLabel("More like this")
-                Spacer(minLength: 0)
-                Button { store.toggleSaved(video) } label: {
-                    Image(systemName: store.saved.contains(where: { $0.id == video.id }) ? "bookmark.fill" : "bookmark")
-                }.accessibilityLabel("Save video")
-                Menu {
-                    Button("Not for me", systemImage: "hand.thumbsdown") { store.hide(video) }
-                    Button("Hide this creator", systemImage: "person.slash") { store.block(video) }
-                    ShareLink(item: video.watchURL)
-                } label: { Image(systemName: "ellipsis") }.accessibilityLabel("Video options")
-            }.font(.subheadline).padding(.vertical, 8)
-        }.padding(.horizontal, 22).padding(.top, 4).padding(.bottom, 16)
+            // Fixed height, so the video never changes size when the progress bar comes and goes.
+            Group {
+                if playing, let paused {
+                    ProgressScrubber(start: paused) { pool.seek(video.id, to: $0) } resume: { pool.resume(video.id) }
+                } else { info }
+            }.frame(height: 48).padding(.horizontal, 14)
+        }
+        .onChange(of: playing) { _, playing in if !playing { paused = nil } }
+        .sheet(isPresented: $details) { VideoDetails(video: video) }
+    }
+
+    private var info: some View {
+        HStack(spacing: 18) {
+            Button { details = true } label: {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(playerError ?? video.title).font(.footnote.weight(.semibold)).foregroundStyle(.primary)
+                    Text("\(video.creator) · YouTube").font(.caption2).foregroundStyle(.secondary)
+                }.lineLimit(1).frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+            }.buttonStyle(.plain).accessibilityHint("Shows details")
+            Button { store.toggleLike(video) } label: {
+                Image(systemName: store.liked.contains(video.id) ? "heart.fill" : "heart")
+            }.accessibilityLabel("More like this")
+            Button { store.toggleSaved(video) } label: {
+                Image(systemName: store.saved.contains(where: { $0.id == video.id }) ? "bookmark.fill" : "bookmark")
+            }.accessibilityLabel("Save video")
+            Menu {
+                Button("Not for me", systemImage: "hand.thumbsdown") { store.hide(video) }
+                Button("Hide this creator", systemImage: "person.slash") { store.block(video) }
+                Link(destination: video.watchURL) { Label("Open on YouTube", systemImage: "arrow.up.right") }
+                ShareLink(item: video.watchURL)
+            } label: { Image(systemName: "ellipsis").frame(width: 24, height: 40) }.accessibilityLabel("Video options")
+        }.font(.body)
+    }
+}
+
+/// Sits below the video, never on top of it.
+struct ProgressScrubber: View {
+    let start: PausedAt
+    var seek: (Double) -> Void
+    var resume: () -> Void
+    @State private var time: Double = 0
+    var body: some View {
+        HStack(spacing: 12) {
+            Button(action: resume) { Image(systemName: "play.fill") }.accessibilityLabel("Play")
+            Text(Self.clock(time)).font(.caption.monospacedDigit())
+            Slider(value: $time, in: 0...max(1, start.duration)) { editing in
+                if !editing { seek(time); resume() }
+            }.accessibilityLabel("Position")
+            Text(Self.clock(start.duration)).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+        }.onChange(of: start, initial: true) { _, start in time = min(start.time, max(1, start.duration)) }
+    }
+    private static func clock(_ seconds: Double) -> String { String(format: "%d:%02d", Int(seconds) / 60, Int(seconds) % 60) }
+}
+
+/// The full title and why the video was picked, moved off the feed to leave room for the video.
+struct VideoDetails: View {
+    let video: Video
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                Text(video.title).font(.headline)
+                Text(video.creator).font(.subheadline).foregroundStyle(.secondary)
+                if let takeaway = video.takeaway, !takeaway.isEmpty {
+                    Label(takeaway, systemImage: "sparkles").font(.subheadline).foregroundStyle(Palette.accent)
+                }
+                Text([video.interest.title, video.duration, "Useful \(video.score)"].filter { !$0.isEmpty }.joined(separator: " · ")).font(.caption).foregroundStyle(.secondary)
+                if let summary = video.summary, !summary.isEmpty { Text(summary).font(.footnote).foregroundStyle(.secondary) }
+                Link("Open on YouTube", destination: video.watchURL).font(.subheadline)
+            }.frame(maxWidth: .infinity, alignment: .leading).padding(22)
+        }.presentationDetents([.height(280), .large]).presentationDragIndicator(.visible)
     }
 }
 
@@ -251,7 +298,7 @@ struct TopicChip: View {
     var action: () -> Void
     var body: some View {
         Button(action: action) {
-            Text(title).font(.subheadline.weight(.medium)).padding(.horizontal, 17).padding(.vertical, 10)
+            Text(title).font(.footnote.weight(.semibold)).padding(.horizontal, 13).padding(.vertical, 7)
                 .background(selected ? Palette.accent : Palette.card, in: Capsule())
                 .foregroundStyle(selected ? .black : .white)
         }.buttonStyle(.plain).accessibilityAddTraits(selected ? .isSelected : [])

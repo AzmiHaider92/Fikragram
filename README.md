@@ -4,7 +4,7 @@
 
 A native iPhone app for automatically discovering short videos about science, drawing, photography, making, technology, nature, languages, and design.
 
-## Personal alpha: 0.3.1
+## Personal alpha: 0.4
 
 - Dark interface with green accents, a vertically paged feed, Explore, Saved, and preferences.
 - Automatic YouTube topic searches and continuation pages. No user-submitted links required.
@@ -47,7 +47,7 @@ bash scripts/build-ipa.sh
 
 Or push to `main`, then open [Actions](https://github.com/AzmiHaider92/Fikragram/actions). Download the **Fikragram-iPhone** artifact from the successful build. It contains `Fikragram.ipa`.
 
-The icon is the first frame of the supplied artwork, redrawn at 1024 px.
+The icon is the supplied origami owl artwork at 1024 px.
 
 ## Install from Windows
 
