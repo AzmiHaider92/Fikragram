@@ -12,6 +12,19 @@ struct PausedAt: Equatable { let time: Double; let duration: Double }
     let parking = UIView()
     var onBlocked: @MainActor (String) -> Void = { _ in }
     private var slots: [PlayerSlot] = []
+    /// Subtitles are off unless the viewer turns them on.
+    var captions = false {
+        didSet { if captions != oldValue { slots.forEach { $0.setCaptions(captions) } } }
+    }
+    /// YouTube's phone player shows a large pause button over each video as it starts. Its desktop player doesn't.
+    fileprivate(set) var desktopPlayer = !UserDefaults.standard.bool(forKey: "mobilePlayer")
+    fileprivate var hasPlayed = false
+    /// If the desktop player can't start a video on this phone, go back to the phone player.
+    fileprivate func fallBack() {
+        guard desktopPlayer, !hasPlayed else { return }
+        desktopPlayer = false
+        slots.forEach { $0.boot() }
+    }
     private var wanted: [String] = []
     private var neighborTask: Task<Void, Never>?
 
@@ -93,7 +106,7 @@ struct PausedAt: Equatable { let time: Double; let duration: Double }
         if refusals <= 3 { onBlocked(slot.videoID) }
         else { slot.onFailure?("YouTube isn’t letting videos play here right now. Open this one on YouTube, or try again later.") }
     }
-    fileprivate func started(_ id: String) { refusals = 0; if id == wanted.first { prepareNeighbors() } }
+    fileprivate func started(_ id: String) { refusals = 0; hasPlayed = true; if id == wanted.first { prepareNeighbors() } }
 }
 
 @MainActor final class PlayerSlot: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
@@ -103,6 +116,7 @@ struct PausedAt: Equatable { let time: Double; let duration: Double }
     private var wantsPlay = false
     var isWanted: Bool { wantsPlay }
     private var booted = false
+    private var watchdog: Task<Void, Never>?
     weak var pool: PlayerPool?
     var onStarted: (() -> Void)?
     var onPaused: ((PausedAt) -> Void)?
@@ -118,6 +132,17 @@ struct PausedAt: Equatable { let time: Double; let duration: Double }
         webView = WKWebView(frame: .zero, configuration: configuration)
         super.init()
         configuration.userContentController.add(self, name: "player")
+        #if DEBUG
+        // Read-only report of which YouTube player loaded, for the automated check.
+        configuration.userContentController.addUserScript(WKUserScript(source: """
+        if(window!==top)setTimeout(function(){
+          var seen=[].filter.call(document.querySelectorAll('button,[class*=controls],[class*=overlay],.ytp-chrome-top'),function(e){
+            var r=e.getBoundingClientRect(),s=getComputedStyle(e);return r.width>20&&r.height>20&&s.visibility!=='hidden'&&s.display!=='none'&&s.opacity!=='0'});
+          var p=document.querySelector('.html5-video-player');
+          window.webkit.messageHandlers.player.postMessage('dom '+(p?p.className:document.body.className)+' VISIBLE '+seen.map(function(e){return (e.className||e.tagName)+''}).join(', ').slice(0,500)+'|x')
+        },6000)
+        """, injectionTime: .atDocumentEnd, forMainFrameOnly: false))
+        #endif
         // See-through until YouTube draws, so the thumbnail underneath shows instead of a black flash.
         webView.isOpaque = false
         webView.backgroundColor = .clear
@@ -137,10 +162,21 @@ struct PausedAt: Equatable { let time: Double; let duration: Double }
         #if DEBUG
         playAt = Date()
         #endif
-        if isReady { run("play('\(videoID)')") }
+        if isReady { run("play('\(videoID)')"); watch() }
     }
+    private func watch() {
+        watchdog?.cancel()
+        guard let pool, pool.desktopPlayer, !pool.hasPlayed else { return }
+        watchdog = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 9_000_000_000)
+            guard !Task.isCancelled, let self, self.wantsPlay else { return }
+            self.pool?.fallBack()
+        }
+    }
+    func setCaptions(_ on: Bool) { if isReady { run("setCaptions(\(on))") } }
     func pause() {
         wantsPlay = false
+        watchdog?.cancel()
         if isReady { run("pause()") }
     }
     func clearCallbacks() { onStarted = nil; onPaused = nil; onFailure = nil }
@@ -152,8 +188,11 @@ struct PausedAt: Equatable { let time: Double; let duration: Double }
     }
     private func run(_ script: String) { webView.evaluateJavaScript(script + ";null") }
 
-    private func boot() {
+    fileprivate func boot() {
         booted = true
+        // The same as "Request Desktop Website" in Safari.
+        webView.customUserAgent = pool?.desktopPlayer == true
+            ? "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.6 Safari/605.1.15" : nil
         isReady = false
         let bundle = (Bundle.main.bundleIdentifier ?? "com.azmihaider.Fikragram").lowercased()
         // The base URL identifies a sideloaded app by its actual installed bundle ID.
@@ -164,20 +203,28 @@ struct PausedAt: Equatable { let time: Double; let duration: Double }
         <link rel="preconnect" href="https://www.youtube.com"><link rel="preconnect" href="https://i.ytimg.com">
         <style>html,body{margin:0;width:100%;height:100%;background:transparent}#player{width:100%;height:100%}</style>
         </head><body><div id="player"></div><script>
-        var player, changed=0, id='\(videoID)';
+        var player, captions=\(pool?.captions == true), changed=0, id='\(videoID)';
         function post(event){window.webkit.messageHandlers.player.postMessage(event+'|'+id)}
         function cue(next){id=next;player.cueVideoById(next)}
         function play(next){if(id!==next){id=next;player.loadVideoById(next)}else{player.playVideo()}}
         function pause(){player.pauseVideo()}
+        function applyCaptions(){try{
+          if(!captions){player.unloadModule('captions');return}
+          player.loadModule('captions');
+          var list=player.getOption('captions','tracklist')||[];
+          if(list.length)player.setOption('captions','track',list[0]);
+        }catch(e){}}
+        function setCaptions(on){captions=on;applyCaptions()}
         function tapped(){if(Date.now()-changed<600)return;
           var s=player.getPlayerState();if(s===1||s===3)player.pauseVideo();else player.playVideo()}
         function onYouTubeIframeAPIReady(){player=new YT.Player('player',{
           videoId:id,width:'100%',height:'100%',
           playerVars:{playsinline:1,controls:0,autoplay:0,rel:0,origin:'\(origin)'},
           events:{onReady:function(){post('ready')},
+          onApiChange:function(){if(!captions)applyCaptions()},
           onStateChange:function(e){
             changed=Date.now();
-            if(e.data===1)post('started');
+            if(e.data===1){post('started');applyCaptions()}
             if(e.data===2)post('paused:'+player.getCurrentTime()+':'+player.getDuration());
             if(e.data===0){player.seekTo(0);player.playVideo()}},
           onError:function(e){post('error:'+e.data)}}
@@ -196,9 +243,10 @@ struct PausedAt: Equatable { let time: Double; let duration: Double }
         if event == "ready" {
             isReady = true
             // The wanted video may have changed while the player was starting.
-            if wantsPlay { run("play('\(videoID)')") } else if id != videoID { run("cue('\(videoID)')") }
+            if wantsPlay { run("play('\(videoID)')"); watch() } else if id != videoID { run("cue('\(videoID)')") }
             return
         }
+        if event == "started" || event.hasPrefix("error:") { watchdog?.cancel() }
         // Ignore late news about a video this player no longer holds.
         guard id == videoID else { return }
         if event == "started" {

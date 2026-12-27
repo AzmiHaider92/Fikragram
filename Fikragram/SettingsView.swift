@@ -61,6 +61,8 @@ struct SettingsView: View {
                 Section {
                     Toggle("Play as I swipe", isOn: $store.autoplay)
                         .onChange(of: store.autoplay) { _, _ in store.persist() }
+                    Toggle("Subtitles (CC)", isOn: $store.captions)
+                        .onChange(of: store.captions) { _, _ in store.persist() }
                     Toggle("Hide watched videos on refresh", isOn: $store.hideWatched)
                         .onChange(of: store.hideWatched) { _, _ in store.persist() }
                 } footer: { Text("A video counts as watched when you start playback. Your current video stays on screen until you leave it.") }
@@ -82,7 +84,7 @@ struct SettingsView: View {
                 Section {
                     Link("YouTube Terms of Service", destination: URL(string: "https://www.youtube.com/t/terms")!)
                     Link("Google Privacy Policy", destination: URL(string: "https://policies.google.com/privacy")!)
-                    Text("Fikragram 0.4 · Personal alpha\nPreferences and saves stay on your device. YouTube receives requests when you discover or play videos. No videos are downloaded.")
+                    Text("Fikragram 0.4.1 · Personal alpha\nPreferences and saves stay on your device. YouTube receives requests when you discover or play videos. No videos are downloaded.")
                         .font(.footnote).foregroundStyle(.secondary)
                 }.listRowBackground(Palette.card)
             }

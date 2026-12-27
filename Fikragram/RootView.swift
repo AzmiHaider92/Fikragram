@@ -22,6 +22,7 @@ struct RootView: View {
         .background(PlayerParking(pool: pool).accessibilityHidden(true))
         .environmentObject(pool)
         .onAppear { let store = self.store; pool.onBlocked = { [weak store] id in store?.skipUnplayable(id) } }
+        .onChange(of: store.captions, initial: true) { _, on in pool.captions = on }
         .onChange(of: phase) { _, phase in if phase == .background { store.saveNow() } }
         .task { await store.start() }
     }
@@ -245,6 +246,7 @@ struct VideoCard: View {
                 Image(systemName: store.saved.contains(where: { $0.id == video.id }) ? "bookmark.fill" : "bookmark")
             }.accessibilityLabel("Save video")
             Menu {
+                Button(store.captions ? "Turn subtitles off" : "Turn subtitles on", systemImage: "captions.bubble") { store.captions.toggle(); store.persist() }
                 Button("Not for me", systemImage: "hand.thumbsdown") { store.hide(video) }
                 Button("Hide this creator", systemImage: "person.slash") { store.block(video) }
                 Link(destination: video.watchURL) { Label("Open on YouTube", systemImage: "arrow.up.right") }
