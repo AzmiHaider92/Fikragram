@@ -158,6 +158,8 @@ struct VideoPager: View {
                 return
             }
             pool.prepare(ids)
+            guard let first = ids.first else { return }
+            for video in list.drop(while: { $0.id != first }).dropFirst().prefix(4) { URLSession.shared.dataTask(with: video.fullImage).resume() }
         }
         .onChange(of: isVisible) { _, visible in if !visible { playingID = nil } }
         .onChange(of: phase) { _, now in if now == .active, isVisible { pool.resumeAfterLeaving() } }

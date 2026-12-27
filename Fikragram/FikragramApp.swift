@@ -2,6 +2,10 @@ import SwiftUI
 
 @main struct FikragramApp: App {
     @StateObject private var store = FeedStore()
+    init() {
+        // Room for the sharp images of the next videos. The default is too small to keep them.
+        URLCache.shared = URLCache(memoryCapacity: 48 << 20, diskCapacity: 250 << 20)
+    }
     var body: some Scene {
         WindowGroup {
             RootView().environmentObject(store)

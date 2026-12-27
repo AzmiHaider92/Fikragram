@@ -122,6 +122,8 @@ struct Video: Codable, Identifiable, Hashable {
     var takeaway: String? = nil
     var publishedAt: Date? = nil
     var creatorKey: String { creatorID ?? creator }
+    /// A sharp image in the video's own tall shape. `thumbnail` is the small one, for grids.
+    var fullImage: URL { URL(string: "https://i.ytimg.com/vi/\(id)/oar2.jpg")! }
     var score: Int {
         let rules = rulesScore ?? 50
         return modelScore.map { Usefulness.combined(rules: rules, model: $0) } ?? rules

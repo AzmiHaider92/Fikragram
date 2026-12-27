@@ -71,6 +71,7 @@ struct PausedAt: Equatable { let time: Double; let duration: Double }
     private func park(_ slot: PlayerSlot) {
         slot.webView.frame = parking.bounds
         slot.webView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        slot.webView.alpha = 1
         parking.addSubview(slot.webView)
     }
 
@@ -161,7 +162,10 @@ struct PausedAt: Equatable { let time: Double; let duration: Double }
         waitingContainer = nil
         webView.frame = container.bounds
         webView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        // A quick fade from the still image to the video.
+        webView.alpha = 0
         container.addSubview(webView)
+        UIView.animate(withDuration: 0.18) { self.webView.alpha = 1 }
     }
     var onStarted: (() -> Void)?
     var onPaused: ((PausedAt) -> Void)?

@@ -89,9 +89,7 @@ struct FeedView: View {
             pool.prepare(ids)
             // Fetch the next thumbnails too, so cards never slide in empty.
             guard let current = ids.first else { return }
-            for video in store.visible.drop(while: { $0.id != current }).dropFirst().prefix(3) {
-                if let url = video.thumbnail { URLSession.shared.dataTask(with: url).resume() }
-            }
+            for video in store.visible.drop(while: { $0.id != current }).dropFirst().prefix(4) { URLSession.shared.dataTask(with: video.fullImage).resume() }
         }
         #if DEBUG
         .task {
@@ -209,9 +207,6 @@ struct VideoCard: View {
     /// Set while the viewer has the video paused. The progress bar shows only then.
     @State private var paused: PausedAt?
     @State private var details = false
-    @State private var started = false
-    /// The video is taking a while, so the thumbnail gets a spinner.
-    @State private var slow = false
     var body: some View {
         VStack(spacing: 0) {
             GeometryReader { geometry in
@@ -222,8 +217,12 @@ struct VideoCard: View {
                         ZStack {
                             // Shorts thumbnails have wide side bars. Filling a tall frame crops those away.
                             Color.clear.aspectRatio(9 / 16, contentMode: .fit).overlay {
-                                AsyncImage(url: video.thumbnail) { image in image.resizable().scaledToFill() }
-                                    placeholder: { Image(systemName: video.interest.symbol).font(.system(size: 65)).foregroundStyle(.secondary) }
+                                AsyncImage(url: video.fullImage) { phase in
+                                    if let image = phase.image { image.resizable().scaledToFill() }
+                                    else if phase.error != nil {
+                                        AsyncImage(url: video.thumbnail) { image in image.resizable().scaledToFill() } placeholder: { Color.black }
+                                    } else { Color.black }
+                                }
                             }.clipped()
                             if !playing && !store.autoplay {
                                 Image(systemName: "play.circle.fill").font(.system(size: 58)).symbolRenderingMode(.palette)
@@ -231,12 +230,9 @@ struct VideoCard: View {
                             }
                         }.frame(maxWidth: .infinity, maxHeight: .infinity).contentShape(Rectangle())
                     }.buttonStyle(.plain).accessibilityLabel("Play \(video.title)")
-                    if playing && slow && !started && playerError == nil {
-                        ProgressView().controlSize(.large).tint(.white).padding(18).background(.black.opacity(0.45), in: Circle())
-                    }
                     if playing {
                         YouTubePlayer(pool: pool, videoID: video.id,
-                                      onStarted: { paused = nil; started = true; store.didWatch(video) },
+                                      onStarted: { paused = nil; store.didWatch(video) },
                                       onPaused: { paused = $0 },
                                       onFailure: { playerError = $0 })
                     }
@@ -253,13 +249,7 @@ struct VideoCard: View {
                 } else { info }
             }.frame(height: 48).padding(.horizontal, 14)
         }
-        .onChange(of: playing) { _, playing in if !playing { paused = nil; started = false } }
-        .task(id: playing) {
-            slow = false
-            guard playing else { return }
-            try? await Task.sleep(nanoseconds: 800_000_000)
-            if !Task.isCancelled { slow = true }
-        }
+        .onChange(of: playing) { _, playing in if !playing { paused = nil } }
         .sheet(isPresented: $details) { VideoDetails(video: video) }
     }
 
