@@ -3,7 +3,8 @@ on:
   workflow_dispatch:
 jobs:
   probe:
-    runs-on: ubuntu-latest
+    runs-on: macos-26-intel
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v6
-      - run: python3 probe.py
+      - run: swiftc -swift-version 5 probe.swift -o probe && ./probe | tee out.txt; python3 probe.py
