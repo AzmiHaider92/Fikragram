@@ -43,6 +43,12 @@ struct PausedAt: Equatable { let time: Double; let duration: Double }
     private func prepareNeighbors() {
         neighborTask?.cancel()
         for id in wanted.dropFirst() { _ = slot(for: id) }
+        slots.forEach { $0.seekNewLayout() }
+    }
+
+    /// Only a player that is neither on screen nor up next may reload, so nothing being watched is disturbed.
+    fileprivate func isSpare(_ slot: PlayerSlot) -> Bool {
+        !slot.isWanted && slot.webView.superview === parking && !wanted.prefix(2).contains(slot.videoID)
     }
 
     private func slot(for id: String) -> PlayerSlot {
@@ -112,6 +118,31 @@ struct PausedAt: Equatable { let time: Double; let duration: Double }
     private(set) var videoID = ""
     private(set) var isReady = false
     private var wantsPlay = false
+    /// YouTube gives each loaded player one of two layouts at random. The newer one has no pause sign.
+    private var hasNewLayout: Bool?
+    private var reloads = 0
+    private var reloadTask: Task<Void, Never>?
+    /// Only reads which layout the page came with. Changes nothing in YouTube's page.
+    private static let layoutCheck = """
+    if(window!==top&&location.pathname.indexOf('/embed/')===0){
+      var on=document.documentElement.innerHTML.indexOf('"embeds_enable_shorts_ui":true')>=0;
+      window.webkit.messageHandlers.player.postMessage((on?'new':'old')+'|layout');
+    }
+    """
+
+    /// Reloads a spare player with the older layout, a limited number of times, a little apart.
+    func seekNewLayout() {
+        guard hasNewLayout == false, reloads < 10, reloadTask == nil, pool?.isSpare(self) == true else { return }
+        reloadTask = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 1_000_000_000)
+            guard let self else { return }
+            self.reloadTask = nil
+            guard self.hasNewLayout == false, self.pool?.isSpare(self) == true else { return }
+            self.reloads += 1
+            self.hasNewLayout = nil
+            self.boot()
+        }
+    }
     var isWanted: Bool { wantsPlay }
     private var booted = false
     private(set) var isPlaying = false
@@ -126,6 +157,7 @@ struct PausedAt: Equatable { let time: Double; let duration: Double }
         webView = WKWebView(frame: .zero, configuration: configuration)
         super.init()
         configuration.userContentController.add(self, name: "player")
+        configuration.userContentController.addUserScript(WKUserScript(source: Self.layoutCheck, injectionTime: .atDocumentEnd, forMainFrameOnly: false))
         // See-through until YouTube draws, so the thumbnail underneath shows instead of a black flash.
         webView.isOpaque = false
         webView.backgroundColor = .clear
@@ -210,6 +242,11 @@ struct PausedAt: Equatable { let time: Double; let duration: Double }
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
         guard let parts = (message.body as? String)?.split(separator: "|"), parts.count == 2 else { return }
         let event = String(parts[0]), id = String(parts[1])
+        if id == "layout" {
+            hasNewLayout = event == "new"
+            seekNewLayout()
+            return
+        }
         if event == "ready" {
             isReady = true
             // The wanted video may have changed while the player was starting.
