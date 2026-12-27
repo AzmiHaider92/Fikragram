@@ -32,7 +32,7 @@ struct YouTubeService {
             guard FeedRules.validID(item.id),
                   let seconds = FeedRules.seconds(from: item.contentDetails.duration),
                   FeedRules.eligible(seconds: seconds, embeddable: item.status.embeddable,
-                                     live: item.snippet.liveBroadcastContent ?? "none", category: item.snippet.categoryId) else { return nil }
+                                     live: item.snippet.liveBroadcastContent ?? "none", category: interest == .music ? nil : item.snippet.categoryId) else { return nil }
             let image = item.snippet.thumbnails.high ?? item.snippet.thumbnails.medium ?? item.snippet.thumbnails.defaultImage
             let summary = String((item.snippet.description ?? "").prefix(500))
             return Video(id: item.id, title: item.snippet.title, creator: item.snippet.channelTitle,

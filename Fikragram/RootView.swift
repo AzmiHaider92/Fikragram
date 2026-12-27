@@ -13,7 +13,7 @@ struct RootView: View {
                 .tabItem { Label("Explore", systemImage: "sparkle.magnifyingglass") }.tag(1)
             SavedView(isVisible: tab == 2)
                 .tabItem { Label("Saved", systemImage: "bookmark") }.tag(2)
-            SettingsView(showFeed: { store.topic = nil; tab = 0 })
+            SettingsView(showFeed: { store.topic = nil; store.group = nil; tab = 0 })
                 .tabItem { Label("Settings", systemImage: "gearshape") }.tag(3)
         }
         .toolbarBackground(Palette.background, for: .tabBar)
@@ -55,17 +55,16 @@ struct FeedView: View {
                 Logo(size: 30)
                 if store.connected {
                     ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 7) {
-                            TopicChip(title: "For you", selected: store.topic == nil) { store.topic = nil }
-                            ForEach(Interest.allCases.filter { store.interests.contains($0) }) { interest in
-                                TopicChip(title: interest.title, selected: store.topic == interest) { store.topic = interest }
+                        HStack(spacing: 6) {
+                            TopicChip(title: "For you", selected: store.topic == nil && store.group == nil) { store.topic = nil; store.group = nil }
+                            // A topic picked in Explore. Tap it to go back to everything.
+                            if let topic = store.topic { TopicChip(title: topic.title + "  ✕", selected: true) { store.topic = nil } }
+                            ForEach(TopicGroup.allCases.filter { !store.interests.isDisjoint(with: $0.topics) }) { group in
+                                TopicChip(title: group.title, selected: store.topic == nil && store.group == group) { store.topic = nil; store.group = group }
                             }
                         }
                     }
-                    if store.loading { ProgressView() } else {
-                        Button { Task { await refreshFeed() } } label: { Image(systemName: "arrow.clockwise") }
-                            .accessibilityLabel("Refresh feed")
-                    }
+                    if store.loading { ProgressView() }
                 } else {
                     Text("Fikragram").font(.system(size: 22, weight: .bold, design: .rounded))
                     Spacer()
@@ -117,6 +116,7 @@ struct FeedView: View {
             leftAt = nil
         }
         .onChange(of: store.topic) { _, _ in currentID = nil; playingID = nil }
+        .onChange(of: store.group) { _, _ in currentID = nil; playingID = nil }
     }
 
     private func refreshFeed() async {
@@ -321,7 +321,7 @@ struct TopicChip: View {
     var action: () -> Void
     var body: some View {
         Button(action: action) {
-            Text(title).font(.footnote.weight(.semibold)).padding(.horizontal, 13).padding(.vertical, 7)
+            Text(title).font(.footnote.weight(.semibold)).padding(.horizontal, 12).padding(.vertical, 7)
                 .background(selected ? Palette.accent : Palette.card, in: Capsule())
                 .foregroundStyle(selected ? .black : .white)
         }.buttonStyle(.plain).accessibilityAddTraits(selected ? .isSelected : [])
@@ -331,30 +331,32 @@ struct TopicChip: View {
 struct ExploreView: View {
     @EnvironmentObject private var store: FeedStore
     var select: (Interest) -> Void
-    private let columns = [GridItem(.flexible()), GridItem(.flexible())]
+    private let columns = [GridItem(.flexible(), spacing: 8), GridItem(.flexible())]
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 22) {
-                    Text("Follow your curiosity.").font(.title3).foregroundStyle(.secondary)
-                    LazyVGrid(columns: columns, spacing: 14) {
-                        ForEach(Interest.allCases) { interest in
-                            Button {
-                                if !store.interests.contains(interest) { store.toggleInterest(interest) }
-                                select(interest)
-                                Task { await store.loadMore() }
-                            } label: {
-                                VStack(alignment: .leading, spacing: 24) {
-                                    Image(systemName: interest.symbol).font(.system(size: 38, weight: .light)).foregroundStyle(Palette.accent)
-                                    Text(interest.title).font(.headline).foregroundStyle(.white)
-                                }.frame(maxWidth: .infinity, alignment: .leading).padding(22)
-                                    .background(Palette.card, in: RoundedRectangle(cornerRadius: 24))
-                            }.buttonStyle(.plain)
+                VStack(alignment: .leading, spacing: 20) {
+                    ForEach(TopicGroup.allCases) { group in
+                        VStack(alignment: .leading, spacing: 9) {
+                            Label { Text(group.title).font(.headline) } icon: { Image(systemName: group.symbol).foregroundStyle(Palette.accent) }
+                            LazyVGrid(columns: columns, spacing: 8) {
+                                ForEach(group.topics) { topic in
+                                    Button {
+                                        if !store.interests.contains(topic) { store.toggleInterest(topic) }
+                                        select(topic)
+                                        Task { await store.loadMore() }
+                                    } label: {
+                                        Text(topic.title).font(.subheadline).foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.8)
+                                            .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 14).padding(.vertical, 13)
+                                            .background(Palette.card, in: RoundedRectangle(cornerRadius: 12))
+                                    }.buttonStyle(.plain)
+                                }
+                            }
                         }
                     }
-                    Text("Discoveries are selected by topic and duration. They haven’t been fact-checked.")
+                    Text("Videos are picked by channel, topic and text. They haven’t been fact-checked. Health videos are general information, not medical advice.")
                         .font(.footnote).foregroundStyle(.secondary)
-                }.padding(22)
+                }.padding(18)
             }.background(Palette.background).navigationTitle("Explore")
         }
     }

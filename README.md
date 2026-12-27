@@ -2,9 +2,9 @@
 
 **Get your spark back.**
 
-A native iPhone app for automatically discovering short videos about science, drawing, photography, making, technology, nature, languages, and design.
+A native iPhone app for automatically discovering short videos across 21 topics in four groups: World, Mind, Create and Life.
 
-## Personal alpha: 0.5
+## Personal alpha: 0.6
 
 - Dark interface with green accents, a vertically paged feed, Explore, Saved, and preferences.
 - Automatic YouTube topic searches and continuation pages. No user-submitted links required.

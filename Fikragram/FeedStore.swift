@@ -1,3 +1,4 @@
+import Combine
 import SwiftUI
 
 @MainActor final class FeedStore: ObservableObject {
@@ -17,7 +18,11 @@ import SwiftUI
     @Published var captions = false
     private var loadedTopics: Set<Interest> = []
     private let feed = ShortsFeed()
+    /// One topic, picked in Explore. It wins over the group picked at the top of the feed.
     @Published var topic: Interest?
+    @Published var group: TopicGroup?
+    private var cachedVisible: [Video]?
+    private var changes: Any?
     @Published var strictness: Strictness = .balanced
     @Published var taste = Taste()
     @Published var blockedCreators: Set<String> = []
@@ -37,6 +42,7 @@ import SwiftUI
     private let defaults = UserDefaults.standard
 
     init() {
+        changes = objectWillChange.sink { [weak self] _ in self?.cachedVisible = nil }
         key = KeyStore.read()
         hasKey = !key.isEmpty
         connected = hasKey || defaults.bool(forKey: "youtubeConnected")
@@ -45,6 +51,10 @@ import SwiftUI
         if let names = defaults.array(forKey: "interests") as? [String] {
             let restored = Set(names.compactMap(Interest.init(rawValue:)))
             if !restored.isEmpty { interests = restored }
+            // Topics added in 0.6 start switched on for people who already had the app.
+            if defaults.integer(forKey: "topicsVersion") < 2 {
+                interests.formUnion([.space, .history, .psychology, .thinking, .philosophy, .maths, .coding, .writing, .music, .cooking, .money, .health, .everyday])
+            }
         }
         liked = Set(defaults.stringArray(forKey: "liked") ?? [])
         hidden = Set(defaults.stringArray(forKey: "hidden") ?? [])
@@ -78,14 +88,21 @@ import SwiftUI
         startJudging()
     }
 
+    /// Worked out once per change: the feed asks for it many times per swipe.
     var visible: [Video] {
-        videos.filter {
+        if let cachedVisible { return cachedVisible }
+        let result = videos.filter {
             interests.contains($0.interest) && !hidden.contains($0.id) && !unplayable.contains($0.id) && !blockedCreators.contains($0.creatorKey)
-                && (topic == nil || $0.interest == topic)
+                && (topic == nil || $0.interest == topic) && (topic != nil || group == nil || $0.interest.group == group)
                 && ($0.score >= strictness.minimum || shown.contains($0.id))
         }
+        cachedVisible = result
+        return result
     }
-    private var searchable: Set<Interest> { topic.map { [$0] } ?? interests }
+    private var searchable: Set<Interest> {
+        if let topic { return [topic] }
+        return group.map { interests.intersection($0.topics) } ?? interests
+    }
     var hasMore: Bool {
         connected && (!searchable.isSubset(of: loadedTopics) || (hasKey && !searchable.isSubset(of: exhausted)))
     }
@@ -188,13 +205,13 @@ import SwiftUI
         if !missing.isEmpty {
             let feed = self.feed
             let results = await withTaskGroup(of: (Interest, [Video]?).self) { group in
-                // Eight at a time: asking for every channel at once can get turned away.
+                // Twelve at a time: asking for every channel at once can get turned away.
                 var waiting = Source.all.filter { missing.contains($0.interest) }.shuffled()[...]
                 func addNext() {
                     guard let source = waiting.popFirst() else { return }
                     group.addTask { (source.interest, try? await feed.load(source)) }
                 }
-                for _ in 0..<8 { addNext() }
+                for _ in 0..<12 { addNext() }
                 var all: [(Interest, [Video]?)] = []
                 for await result in group { all.append(result); addNext() }
                 return all
@@ -323,6 +340,8 @@ import SwiftUI
         if interests.contains(interest) {
             guard interests.count > 1 else { return }
             interests.remove(interest)
+            if topic == interest { topic = nil }
+            if let group, interests.isDisjoint(with: group.topics) { self.group = nil }
         } else { interests.insert(interest) }
         persist()
     }
@@ -348,6 +367,7 @@ import SwiftUI
     }
     private func saveSettings() {
         defaults.set(interests.map(\.rawValue).sorted(), forKey: "interests")
+        defaults.set(2, forKey: "topicsVersion")
         defaults.set(Array(liked), forKey: "liked")
         defaults.set(Array(hidden), forKey: "hidden")
         defaults.set(Array(watched), forKey: "watched")

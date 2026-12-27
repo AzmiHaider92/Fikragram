@@ -1,21 +1,60 @@
 import Foundation
 
 enum Interest: String, CaseIterable, Codable, Identifiable {
-    case science, drawing, photography, technology, making, nature, languages, design
+    // The names are saved on the phone, so keep them as they are.
+    case science, space, nature, history, technology, coding, psychology, thinking, philosophy, maths, languages, drawing, photography, design, making, writing, music, cooking, money, health, everyday
     var id: String { rawValue }
-    var title: String { rawValue.capitalized }
+    var title: String {
+        switch self {
+        case .science: return "Science"
+        case .space: return "Space"
+        case .nature: return "Nature"
+        case .history: return "History & culture"
+        case .technology: return "Technology"
+        case .coding: return "Coding & AI"
+        case .psychology: return "Psychology"
+        case .thinking: return "Critical thinking"
+        case .philosophy: return "Philosophy"
+        case .maths: return "Maths & puzzles"
+        case .languages: return "Languages"
+        case .drawing: return "Drawing"
+        case .photography: return "Photography"
+        case .design: return "Design"
+        case .making: return "Making"
+        case .writing: return "Writing"
+        case .music: return "Music"
+        case .cooking: return "Cooking"
+        case .money: return "Money"
+        case .health: return "Health"
+        case .everyday: return "Everyday skills"
+        }
+    }
     var symbol: String {
         switch self {
         case .science: return "atom"
+        case .space: return "moon.stars"
+        case .nature: return "leaf"
+        case .history: return "building.columns"
+        case .technology: return "cpu"
+        case .coding: return "chevron.left.forwardslash.chevron.right"
+        case .psychology: return "brain.head.profile"
+        case .thinking: return "checkmark.seal"
+        case .philosophy: return "questionmark.bubble"
+        case .maths: return "function"
+        case .languages: return "character.bubble"
         case .drawing: return "pencil.and.outline"
         case .photography: return "camera.aperture"
-        case .technology: return "cpu"
-        case .making: return "hammer"
-        case .nature: return "leaf"
-        case .languages: return "character.bubble"
         case .design: return "square.on.circle"
+        case .making: return "hammer"
+        case .writing: return "text.book.closed"
+        case .music: return "music.note"
+        case .cooking: return "fork.knife"
+        case .money: return "banknote"
+        case .health: return "heart"
+        case .everyday: return "wrench.and.screwdriver"
         }
     }
+    var group: TopicGroup { TopicGroup.allCases.first { $0.topics.contains(self) } ?? .world }
     /// Several searches per topic. Each refresh moves to the next, so the feed doesn't repeat one result list.
     var queries: [String] {
         switch self {
@@ -27,9 +66,45 @@ enum Interest: String, CaseIterable, Codable, Identifiable {
         case .nature: return ["nature biology explained shorts -music", "animal behavior explained shorts", "plants gardening how it works shorts", "ocean geology explained shorts"]
         case .languages: return ["language learning vocabulary lesson shorts -music", "pronunciation tips language shorts", "word origins etymology shorts", "everyday phrases lesson shorts"]
         case .design: return ["design architecture process shorts -music", "graphic design tips typography shorts", "industrial product design process shorts", "architecture explained building shorts"]
+        case .space: return ["space astronomy explained shorts", "rocket launch how it works shorts"]
+        case .history: return ["history explained shorts", "ancient civilization culture facts shorts"]
+        case .psychology: return ["psychology habits memory explained shorts", "emotions motivation psychologist shorts"]
+        case .thinking: return ["critical thinking logical fallacy explained shorts", "fact check misinformation how to spot shorts"]
+        case .philosophy: return ["philosophy explained shorts", "ethics thought experiment shorts"]
+        case .maths: return ["math visual proof shorts", "logic puzzle explained shorts"]
+        case .coding: return ["programming tips explained shorts", "how AI works machine learning explained shorts"]
+        case .writing: return ["writing tips storytelling shorts", "public speaking communication tips shorts"]
+        case .music: return ["music theory explained shorts", "how instruments work lesson shorts"]
+        case .cooking: return ["cooking technique tips shorts", "food science explained shorts"]
+        case .money: return ["economics explained shorts", "budgeting basics explained shorts"]
+        case .health: return ["sleep exercise explained doctor shorts", "human body how it works hospital shorts"]
+        case .everyday: return ["home repair how to shorts", "first aid how to red cross shorts"]
         }
     }
     func query(_ variant: Int) -> String { queries[abs(variant % queries.count)] }
+}
+
+/// The four groups shown in the feed, Settings and Explore.
+enum TopicGroup: String, CaseIterable, Identifiable {
+    case world, mind, create, life
+    var id: String { rawValue }
+    var title: String { rawValue.capitalized }
+    var symbol: String {
+        switch self {
+        case .world: return "globe"
+        case .mind: return "lightbulb"
+        case .create: return "pencil"
+        case .life: return "house"
+        }
+    }
+    var topics: [Interest] {
+        switch self {
+        case .world: return [.science, .space, .nature, .history, .technology, .coding]
+        case .mind: return [.psychology, .thinking, .philosophy, .maths, .languages]
+        case .create: return [.drawing, .photography, .design, .making, .writing, .music]
+        case .life: return [.cooking, .money, .health, .everyday]
+        }
+    }
 }
 
 struct Video: Codable, Identifiable, Hashable {

@@ -67,6 +67,13 @@ final class StubProtocol: URLProtocol {
         expect(parsed[0].publishedAt != nil && parsed[0].duration.isEmpty && parsed[0].score >= Strictness.balanced.minimum, "channel feed details")
         expect(Set(Source.all.map(\.id)).count == Source.all.count && Source.all.allSatisfy { $0.id.count == 24 }, "channel list is valid")
         expect(Set(Source.all.map(\.interest)) == Set(Interest.allCases), "every topic has channels")
+        let grouped = TopicGroup.allCases.flatMap(\.topics)
+        expect(grouped.count == Interest.allCases.count && Set(grouped) == Set(Interest.allCases), "every topic is in exactly one group")
+        let many = Interest.allCases.flatMap { topic in (0..<90).map { clip("\(topic.rawValue)\($0)", "Clip \($0)", "\(topic.rawValue)\($0 % 6)", topic) } }
+        let started = Date(), mixed = FeedRanker.order(many, taste: Taste())
+        expect(mixed.count == many.count && Set(mixed.map(\.id)).count == many.count, "ranking keeps every video once")
+        expect(Set(mixed.prefix(21).map(\.interest)).count >= 7, "For you mixes many topics")
+        print("ranked \(many.count) in \(Int(Date().timeIntervalSince(started) * 1000)) ms, topics in first 21: \(Set(mixed.prefix(21).map(\.interest)).count)")
         // Real feeds, no key: what a person gets from one tap on Connect.
         var live = 0, working = 0
         for source in Source.all { if let videos = try? await ShortsFeed().load(source), !videos.isEmpty { live += videos.count; working += 1 } }

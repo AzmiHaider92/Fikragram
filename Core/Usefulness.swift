@@ -21,7 +21,9 @@ enum Usefulness {
         "how", "why", "learn", "learning", "tutorial", "explained", "explains", "explanation", "tips", "tip",
         "technique", "techniques", "guide", "experiment", "lesson", "process", "handmade", "build", "building",
         "beginner", "beginners", "science", "engineering", "history", "sketch", "drawing", "composition",
-        "vocabulary", "grammar", "restoration", "woodworking", "pottery", "craft", "biology", "physics", "design"
+        "vocabulary", "grammar", "restoration", "woodworking", "pottery", "craft", "biology", "physics", "design",
+        "recipe", "cook", "cooking", "mistake", "mistakes", "meaning", "proof", "puzzle", "philosophy", "psychology", "code", "coding",
+        "difference", "origin", "fix", "repair", "chord", "chords", "writing", "characters", "budget", "economics", "exercise", "exercises"
     ]
     private static let junk: Set<String> = [
         "prank", "pranks", "giveaway", "meme", "memes", "funny", "reaction", "drama", "viral", "fyp", "foryou",
@@ -117,22 +119,29 @@ enum FeedRanker {
     /// `variety` adds up to that many random points, so each refresh gives a different mix.
     /// Best first, while avoiding runs of the same topic or creator.
     static func order(_ videos: [Video], taste: Taste, variety: Double = 0, now: Date = Date()) -> [Video] {
-        var pool = videos.map { (video: $0, points: Double($0.score) + taste.affinity($0) + freshness($0, now: now) + (variety > 0 ? .random(in: 0...variety) : 0)) }
+        let ranked = videos.map { (video: $0, points: Double($0.score) + taste.affinity($0) + freshness($0, now: now) + (variety > 0 ? .random(in: 0...variety) : 0)) }
+            .sorted { $0.points > $1.points }
+        // Mix the best of every topic first. The rest follow in plain order, which keeps this quick with thousands of videos.
+        var pool: [(video: Video, points: Double)] = [], rest: [Video] = [], taken: [Interest: Int] = [:]
+        for item in ranked {
+            taken[item.video.interest, default: 0] += 1
+            if taken[item.video.interest]! <= 25 { pool.append((item.video, item.points)) } else { rest.append(item.video) }
+        }
         var result: [Video] = []
         while !pool.isEmpty {
             let recentCreators = Set(result.suffix(3).map(\.creatorKey))
             let lastTopic = result.last?.interest
-            let recentTopics = Set(result.suffix(3).map(\.interest))
+            let recentTopics = Set(result.suffix(6).map(\.interest))
             var best = 0
             var bestPoints = -Double.infinity
             for (index, item) in pool.enumerated() {
                 var points = item.points
-                if item.video.interest == lastTopic { points -= 12 } else if recentTopics.contains(item.video.interest) { points -= 6 }
+                if item.video.interest == lastTopic { points -= 16 } else if recentTopics.contains(item.video.interest) { points -= 10 }
                 if recentCreators.contains(item.video.creatorKey) { points -= 30 }
                 if points > bestPoints { best = index; bestPoints = points }
             }
             result.append(pool.remove(at: best).video)
         }
-        return result
+        return result + rest
     }
 }

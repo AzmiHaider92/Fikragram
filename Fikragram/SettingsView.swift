@@ -9,6 +9,24 @@ struct SettingsView: View {
     var body: some View {
         NavigationStack {
             Form {
+                Section("Your topics") {
+                    ForEach(TopicGroup.allCases) { group in
+                        DisclosureGroup {
+                            ForEach(group.topics) { topic in
+                                Toggle(topic.title, isOn: Binding(
+                                    get: { store.interests.contains(topic) },
+                                    set: { _ in store.toggleInterest(topic); Task { await store.loadMore() } }))
+                            }
+                        } label: {
+                            Label {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(group.title).font(.headline)
+                                    Text("\(group.topics.filter { store.interests.contains($0) }.count) of \(group.topics.count) on").font(.caption).foregroundStyle(.secondary)
+                                }
+                            } icon: { Image(systemName: group.symbol).foregroundStyle(Palette.accent) }
+                        }
+                    }
+                }.listRowBackground(Palette.card)
                 Section {
                     HStack {
                         Label("YouTube", systemImage: "play.rectangle.fill")
@@ -37,17 +55,6 @@ struct SettingsView: View {
                 } header: { Text("Connections") }
                 footer: { Text("YouTube fills your feed from \(Source.all.count) hand-picked channels. No sign-in needed.") }
                 .listRowBackground(Palette.card)
-                Section("Your interests") {
-                    ForEach(Interest.allCases) { interest in
-                        Button { store.toggleInterest(interest); Task { await store.loadMore() } } label: {
-                            HStack {
-                                Label(interest.title, systemImage: interest.symbol).foregroundStyle(.primary)
-                                Spacer()
-                                if store.interests.contains(interest) { Image(systemName: "checkmark.circle.fill") }
-                            }
-                        }
-                    }
-                }.listRowBackground(Palette.card)
                 Section {
                     Picker("Usefulness filter", selection: $store.strictness) {
                         ForEach(Strictness.allCases) { Text($0.title).tag($0) }
@@ -84,7 +91,7 @@ struct SettingsView: View {
                 Section {
                     Link("YouTube Terms of Service", destination: URL(string: "https://www.youtube.com/t/terms")!)
                     Link("Google Privacy Policy", destination: URL(string: "https://policies.google.com/privacy")!)
-                    Text("Fikragram 0.5.2 · Personal alpha\nPreferences and saves stay on your device. YouTube receives requests when you discover or play videos. No videos are downloaded.")
+                    Text("Fikragram 0.6 · Personal alpha\nPreferences and saves stay on your device. YouTube receives requests when you discover or play videos. No videos are downloaded.")
                         .font(.footnote).foregroundStyle(.secondary)
                 }.listRowBackground(Palette.card)
             }
