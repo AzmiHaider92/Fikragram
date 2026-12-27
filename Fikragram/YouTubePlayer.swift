@@ -11,7 +11,7 @@ struct YouTubePlayer: UIViewRepresentable {
     func makeUIView(context: Context) -> WKWebView {
         let configuration = WKWebViewConfiguration()
         configuration.allowsInlineMediaPlayback = true
-        configuration.mediaTypesRequiringUserActionForPlayback = .all
+        configuration.mediaTypesRequiringUserActionForPlayback = []
         configuration.userContentController.add(context.coordinator, name: "player")
         let webView = WKWebView(frame: .zero, configuration: configuration)
         webView.isOpaque = false
@@ -24,7 +24,7 @@ struct YouTubePlayer: UIViewRepresentable {
     func updateUIView(_ webView: WKWebView, context: Context) {
         guard FeedRules.validID(videoID), context.coordinator.loadedID != videoID else { return }
         context.coordinator.loadedID = videoID
-        let bundle = (Bundle.main.bundleIdentifier ?? "com.azmihaider.Undim").lowercased()
+        let bundle = (Bundle.main.bundleIdentifier ?? "com.azmihaider.Fikragram").lowercased()
         let origin = "https://\(bundle)"
         let html = """
         <!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1">
@@ -34,7 +34,7 @@ struct YouTubePlayer: UIViewRepresentable {
         var player;
         function onYouTubeIframeAPIReady(){player=new YT.Player('player',{
           videoId:'\(videoID)',width:'100%',height:'100%',
-          playerVars:{playsinline:1,controls:1,autoplay:0,origin:'\(origin)'},
+          playerVars:{playsinline:1,controls:1,autoplay:1,origin:'\(origin)'},
           events:{onStateChange:function(e){if(e.data===1)window.webkit.messageHandlers.player.postMessage('started')},
           onError:function(e){window.webkit.messageHandlers.player.postMessage('error:'+e.data)}}
         });}

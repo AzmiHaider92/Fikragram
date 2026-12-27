@@ -16,18 +16,20 @@ enum Interest: String, CaseIterable, Codable, Identifiable {
         case .design: return "square.on.circle"
         }
     }
-    var query: String {
+    /// Several searches per topic. Each refresh moves to the next, so the feed doesn't repeat one result list.
+    var queries: [String] {
         switch self {
-        case .science: return "science explanation experiment shorts -music -prank"
-        case .drawing: return "drawing sketching tutorial shorts -music -prank"
-        case .photography: return "photography composition tutorial shorts -music"
-        case .technology: return "technology engineering explained shorts -music"
-        case .making: return "woodworking pottery craft tutorial shorts -music"
-        case .nature: return "nature biology explained shorts -music"
-        case .languages: return "language learning vocabulary lesson shorts -music"
-        case .design: return "design architecture process shorts -music"
+        case .science: return ["science explanation experiment shorts -music -prank", "physics chemistry demonstration explained shorts", "space astronomy facts explained shorts", "how the human body works shorts"]
+        case .drawing: return ["drawing sketching tutorial shorts -music -prank", "how to draw beginner tips shorts", "watercolor painting technique shorts", "perspective shading lesson shorts"]
+        case .photography: return ["photography composition tutorial shorts -music", "camera settings explained shorts", "phone photography tips shorts", "lighting portrait photo technique shorts"]
+        case .technology: return ["technology engineering explained shorts -music", "how machines work shorts", "programming computer science explained shorts", "robotics electronics project shorts"]
+        case .making: return ["woodworking pottery craft tutorial shorts -music", "handmade process craftsmanship shorts", "tool restoration process shorts", "diy workshop technique shorts"]
+        case .nature: return ["nature biology explained shorts -music", "animal behavior explained shorts", "plants gardening how it works shorts", "ocean geology explained shorts"]
+        case .languages: return ["language learning vocabulary lesson shorts -music", "pronunciation tips language shorts", "word origins etymology shorts", "everyday phrases lesson shorts"]
+        case .design: return ["design architecture process shorts -music", "graphic design tips typography shorts", "industrial product design process shorts", "architecture explained building shorts"]
         }
     }
+    func query(_ variant: Int) -> String { queries[abs(variant % queries.count)] }
 }
 
 struct Video: Codable, Identifiable, Hashable {
@@ -38,6 +40,16 @@ struct Video: Codable, Identifiable, Hashable {
     let seconds: Int
     let interest: Interest
     let discoveredAt: Date
+    var creatorID: String? = nil
+    var summary: String? = nil
+    var rulesScore: Int? = nil
+    var modelScore: Int? = nil
+    var takeaway: String? = nil
+    var creatorKey: String { creatorID ?? creator }
+    var score: Int {
+        let rules = rulesScore ?? 50
+        return modelScore.map { Usefulness.combined(rules: rules, model: $0) } ?? rules
+    }
     var watchURL: URL { URL(string: "https://www.youtube.com/watch?v=\(id)")! }
     var duration: String { String(format: "%d:%02d", seconds / 60, seconds % 60) }
 }

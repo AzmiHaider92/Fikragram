@@ -2,7 +2,7 @@ import SwiftUI
 
 struct RootView: View {
     @EnvironmentObject private var store: FeedStore
-    @State private var tab = 0
+    @State private var tab = UserDefaults.standard.integer(forKey: "startTab")
     @State private var preferences = false
     var body: some View {
         TabView(selection: $tab) {
@@ -32,8 +32,8 @@ struct FeedView: View {
             HStack {
                 Label("Fikragram", systemImage: "sun.max.fill").font(.system(size: 26, weight: .bold, design: .rounded))
                 Spacer()
-                if store.loading { ProgressView() }
-                Button { Task { playingID = nil; await store.refresh() } } label: { Image(systemName: "arrow.clockwise") }
+                if store.loading || store.judging { ProgressView().accessibilityLabel("Checking videos") }
+                Button { Task { playingID = nil; await store.refresh(); currentID = store.visible.first?.id } } label: { Image(systemName: "arrow.clockwise") }
                     .accessibilityLabel("Refresh feed").padding(.leading, 12)
             }.padding(.horizontal, 22).padding(.top, 12).padding(.bottom, 10)
             ScrollView(.horizontal, showsIndicators: false) {
@@ -66,6 +66,7 @@ struct FeedView: View {
                                       play: { playingID = video.id; currentID = video.id })
                                 .containerRelativeFrame(.vertical)
                                 .id(video.id)
+                                .onAppear { store.didShow(video) }
                         }
                         VStack(spacing: 12) {
                             if store.loading { ProgressView("Finding more…") }
@@ -126,11 +127,14 @@ struct VideoCard: View {
             }
             HStack {
                 Label("YouTube", systemImage: "play.rectangle.fill").font(.caption.bold()).foregroundStyle(.secondary)
-                Text("· \(video.interest.title) · \(video.duration)").font(.caption).foregroundStyle(.secondary)
+                Text("· \(video.interest.title) · \(video.duration) · Useful \(video.score)").font(.caption).foregroundStyle(.secondary)
                 Spacer()
                 Link(destination: video.watchURL) { Image(systemName: "arrow.up.right") }.accessibilityLabel("Open on YouTube")
             }
             Text(video.title).font(.title3.bold()).lineLimit(2)
+            if let takeaway = video.takeaway, !takeaway.isEmpty {
+                Label(takeaway, systemImage: "sparkles").font(.subheadline).foregroundStyle(Palette.yellow).lineLimit(2)
+            }
             Text(video.creator).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
             HStack(spacing: 24) {
                 Button { store.toggleLike(video) } label: {
@@ -142,6 +146,7 @@ struct VideoCard: View {
                 }.accessibilityLabel("Save video")
                 Menu {
                     Button("Not for me", systemImage: "hand.thumbsdown") { store.hide(video) }
+                    Button("Hide this creator", systemImage: "person.slash") { store.block(video) }
                     ShareLink(item: video.watchURL)
                 } label: { Image(systemName: "ellipsis") }.accessibilityLabel("Video options")
             }.font(.subheadline).padding(.vertical, 8)

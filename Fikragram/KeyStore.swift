@@ -4,7 +4,7 @@ import Security
 enum KeyStore {
     private static var query: [String: Any] {
         [kSecClass as String: kSecClassGenericPassword,
-         kSecAttrService as String: "Undim.YouTube", kSecAttrAccount as String: "api-key"]
+         kSecAttrService as String: "Fikragram.YouTube", kSecAttrAccount as String: "api-key"]
     }
     static func read() -> String {
         var lookup = query

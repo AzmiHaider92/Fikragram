@@ -5,24 +5,23 @@ image.lockFocus()
 NSColor(calibratedRed: 0.055, green: 0.058, blue: 0.065, alpha: 1).setFill()
 NSBezierPath(rect: NSRect(origin: .zero, size: size)).fill()
 let yellow = NSColor(calibratedRed: 1, green: 0.86, blue: 0.35, alpha: 1)
-yellow.setStroke()
-let arc = NSBezierPath()
-arc.lineWidth = 66
-arc.lineCapStyle = .round
-arc.appendArc(withCenter: NSPoint(x: 512, y: 570), radius: 205, startAngle: 180, endAngle: 360)
-arc.stroke()
-for degrees in [30.0, 60, 90, 120, 150] {
-    let a = degrees * .pi / 180
-    let ray = NSBezierPath()
-    ray.lineWidth = 48
-    ray.lineCapStyle = .round
-    ray.move(to: NSPoint(x: 512 + cos(a) * 280, y: 505 + sin(a) * 230))
-    ray.line(to: NSPoint(x: 512 + cos(a) * 350, y: 505 + sin(a) * 310))
-    ray.stroke()
+yellow.setFill()
+for bar in [NSRect(x: 300, y: 230, width: 120, height: 560), NSRect(x: 300, y: 670, width: 330, height: 120), NSRect(x: 300, y: 450, width: 270, height: 115)] {
+    NSBezierPath(roundedRect: bar, xRadius: 34, yRadius: 34).fill()
 }
+// Four-point spark: "fikra" is an idea.
+let c = NSPoint(x: 700, y: 330), long: CGFloat = 125, short: CGFloat = 30
+let spark = NSBezierPath()
+for i in 0..<8 {
+    let a = CGFloat(i) * .pi / 4, r = i % 2 == 0 ? long : short
+    let p = NSPoint(x: c.x + cos(a) * r, y: c.y + sin(a) * r)
+    if i == 0 { spark.move(to: p) } else { spark.line(to: p) }
+}
+spark.close()
+spark.fill()
 image.unlockFocus()
 let bitmap = NSBitmapImageRep(data: image.tiffRepresentation!)!
-let directory = URL(fileURLWithPath: "Undim/Assets.xcassets/AppIcon.appiconset", isDirectory: true)
+let directory = URL(fileURLWithPath: "Fikragram/Assets.xcassets/AppIcon.appiconset", isDirectory: true)
 try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
 try bitmap.representation(using: .png, properties: [:])!.write(to: directory.appendingPathComponent("AppIcon.png"))
 try Data("""

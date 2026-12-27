@@ -5,6 +5,7 @@ struct PreferencesView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var apiKey = ""
     @State private var connecting = false
+    @State private var interestsAtOpen: Set<Interest>?
     var body: some View {
         NavigationStack {
             Form {
@@ -25,6 +26,16 @@ struct PreferencesView: View {
                             }
                         }
                     }
+                }.listRowBackground(Palette.card)
+                Section {
+                    Picker("Usefulness filter", selection: $store.strictness) {
+                        ForEach(Strictness.allCases) { Text($0.title).tag($0) }
+                    }.onChange(of: store.strictness) { _, _ in store.persist() }
+                    LabeledContent("On-device AI", value: OnDeviceJudge.status)
+                    Button("Reset what it has learned", role: .destructive) { store.resetLearning() }
+                } header: { Text("What counts as useful") }
+                footer: {
+                    Text("Educational and creative videos score higher; clickbait scores lower. Scores come from the title and description, not from watching the video. Likes and “Not for me” change what comes next.")
                 }.listRowBackground(Palette.card)
                 Section {
                     Toggle("Hide watched videos on refresh", isOn: $store.hideWatched)
@@ -63,18 +74,21 @@ struct PreferencesView: View {
                 Section {
                     Link("YouTube Terms of Service", destination: URL(string: "https://www.youtube.com/t/terms")!)
                     Link("Google Privacy Policy", destination: URL(string: "https://policies.google.com/privacy")!)
-                    Text("Fikragram 0.1 · Personal alpha\nPreferences and saves stay on your device. YouTube receives requests when you discover or play videos. No videos are downloaded.")
+                    Text("Fikragram 0.2 · Personal alpha\nPreferences and saves stay on your device. YouTube receives requests when you discover or play videos. No videos are downloaded.")
                         .font(.footnote).foregroundStyle(.secondary)
                 }.listRowBackground(Palette.card)
             }
             .scrollContentBackground(.hidden).background(Palette.background)
             .navigationTitle("Make it yours")
+            .onAppear { interestsAtOpen = store.interests }
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Done") {
                         store.persist()
                         dismiss()
-                        if store.connected { Task { await store.refresh() } }
+                        // Refreshing spends search quota, so only do it when the topics changed.
+                        if store.connected, interestsAtOpen != store.interests { Task { await store.refresh() } }
+                        interestsAtOpen = store.interests
                     }
                 }
             }

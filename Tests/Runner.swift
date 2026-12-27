@@ -35,6 +35,27 @@ final class StubProtocol: URLProtocol {
         let expired = Video(id: "oldvideo001", title: "Old", creator: "Teacher", thumbnail: nil, seconds: 30, interest: .science, discoveredAt: now.addingTimeInterval(-29 * 86400))
         expect(FeedRules.fresh([first, expired], now: now).map(\.id) == [first.id], "expire provider metadata")
 
+        func score(_ title: String, _ category: String? = nil) -> Int { Usefulness.score(title: title, summary: "", tags: [], category: category, seconds: 45) }
+        expect(score("How to draw hands: beginner tutorial", "26") >= Strictness.strict.minimum, "tutorials pass the strict filter")
+        expect(score("Making a walnut bowl by hand", "26") >= Strictness.balanced.minimum, "creative process passes the balanced filter")
+        expect(score("You WON'T BELIEVE this funny prank!!! #fyp #viral", "24") < Strictness.relaxed.minimum, "clickbait fails even the relaxed filter")
+        expect(Usefulness.combined(rules: 60, model: 0) < Strictness.relaxed.minimum, "a low model verdict removes a video")
+        func clip(_ id: String, _ title: String, _ creator: String, _ interest: Interest) -> Video {
+            Video(id: id, title: title, creator: creator, thumbnail: nil, seconds: 30, interest: interest, discoveredAt: now, rulesScore: 60)
+        }
+        let a1 = clip("aaaaaaaaaa1", "Volcano eruption", "A", .science), a2 = clip("aaaaaaaaaa2", "Volcano layers", "A", .science)
+        let b1 = clip("bbbbbbbbbb1", "Charcoal portrait", "B", .drawing)
+        var taste = Taste()
+        expect(FeedRanker.order([a1, a2, b1], taste: taste).map(\.id) == [a1.id, b1.id, a2.id], "mix topics and creators")
+        taste.learn(b1, 1)
+        expect(FeedRanker.order([a1, b1], taste: taste).first == b1, "a like moves similar videos up")
+        taste.learn(b1, -1)
+        expect(taste.isEmpty, "removing a like undoes it")
+        taste.learn(a1, -1)
+        expect(taste.affinity(a2) < 0 && taste.affinity(b1) == 0, "a dislike lowers only similar videos")
+        let old = Data(#"{"id":"abcdefghijk","title":"Old","creator":"T","seconds":30,"interest":"science","discoveredAt":0}"#.utf8)
+        expect((try? JSONDecoder().decode(Video.self, from: old))?.score == 50, "version 0.1 saves still load")
+
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [StubProtocol.self]
         let service = YouTubeService(session: URLSession(configuration: configuration))
@@ -48,13 +69,14 @@ final class StubProtocol: URLProtocol {
             paths.append(url.lastPathComponent)
             if url.lastPathComponent == "search" {
                 expect(params["pageToken"] == "page-two", "page token preserved")
+                expect(params["q"] == Interest.science.queries[1], "search variant used")
                 expect(params["order"] == "relevance", "stable pagination order")
                 expect(params["videoEmbeddable"] == "true", "embeddable discovery")
                 return (200, Data(#"{"nextPageToken":"page-three","items":[{"id":{"videoId":"abcdefghijk"}},{"id":{"videoId":"12345678901"}}]}"#.utf8))
             }
             return (200, Data(#"{"items":[{"id":"abcdefghijk","snippet":{"title":"Science in a minute","channelTitle":"Teacher","categoryId":"27","liveBroadcastContent":"none","thumbnails":{}},"contentDetails":{"duration":"PT50S"},"status":{"embeddable":true}},{"id":"12345678901","snippet":{"title":"Too long","channelTitle":"Teacher","thumbnails":{}},"contentDetails":{"duration":"PT10M"},"status":{"embeddable":true}}]}"#.utf8))
         }
-        let result = try await service.discover(interest: .science, key: "test-key", page: "page-two")
+        let result = try await service.discover(interest: .science, variant: 5, key: "test-key", page: "page-two")
         expect(result.nextPage == "page-three", "next page retained after filtering")
         expect(result.videos.map(\.id) == [first.id], "metadata duration filter integrated")
         expect(paths == ["search", "videos"], "search followed by metadata validation")
@@ -63,7 +85,7 @@ final class StubProtocol: URLProtocol {
             _ = try await service.discover(interest: .science, key: "test-key", page: nil)
             fatalError("Expected quota error")
         } catch DiscoveryError.quota { }
-        print("PASS: feed eligibility, duplicate handling, cache expiry, API decoding, pagination, key handling and quota errors")
+        print("PASS: usefulness scoring, learning, ranking, feed eligibility, duplicate handling, cache expiry, API decoding, pagination, key handling and quota errors")
     }
     static func expect(_ condition: @autoclosure () -> Bool, _ name: String) {
         guard condition() else { fatalError("FAIL: \(name)") }

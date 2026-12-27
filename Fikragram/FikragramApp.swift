@@ -1,6 +1,6 @@
 import SwiftUI
 
-@main struct UndimApp: App {
+@main struct FikragramApp: App {
     @StateObject private var store = FeedStore()
     var body: some Scene {
         WindowGroup {

@@ -4,12 +4,13 @@
 
 A native iPhone app for automatically discovering short videos about science, drawing, photography, making, technology, nature, languages, and design.
 
-## Personal alpha: 0.1
+## Personal alpha: 0.2
 
 - Dark interface with warm yellow accents, a vertically paged feed, Explore, Saved, and preferences.
 - Automatic YouTube topic searches and continuation pages. No user-submitted links required.
 - Validate each candidate's duration (1–180 seconds), embedding availability, live status, and category; omit the music category.
-- Deduplicate candidates and exclude videos you mark as not for you. Liking a video adds its topic to your interests.
+- Deduplicate candidates and exclude videos you mark as not for you. Likes and dislikes adjust creators, topics and title words, which changes what comes next.
+- Score each video for usefulness (educational or creative) and drop low scorers. Word rules run on every phone; on iOS 26 with Apple Intelligence, the on-device model also reads the title and description. Neither watches the video.
 - Save videos locally. Optionally omit previously played videos when refreshing.
 - Use YouTube's official player. No video downloads, altered players, overlays on the player, or background playback.
 - API key stored in the device Keychain; preferences and cached metadata stay on the device. Cached provider metadata expires after 28 days.
@@ -29,8 +30,8 @@ YouTube discovery has daily quotas. Fikragram fetches bounded batches, reuses a 
 
 - **YouTube only** is implemented. Instagram and TikTok are labeled Planned; there are no fake results or simulated source integrations.
 - The YouTube API does not provide a reliable public Shorts-only flag. This alpha finds short videos, including Shorts, and validates their actual duration. It can also include short horizontal videos.
-- Filtering is topic/search based, not video-understanding AI or fact-checking. Good educational quality cannot be guaranteed by titles, categories, duration, and search alone.
-- Player loading is deliberate: tap a thumbnail to load the official player, then use the player's play control. Only the visible selected video has a player, and it is torn down when swiped away, changing tabs, or opening preferences.
+- Usefulness scoring reads text only; it is not video understanding or fact-checking. Good educational quality cannot be guaranteed by titles, categories, duration, and search alone.
+- Player loading is deliberate: tap a thumbnail to load the official player and start playback. Only the visible selected video has a player, and it is torn down when swiped away, changing tabs, or opening preferences.
 - Watched means playback started, not that the whole video was completed. Watched content is removed on refresh to avoid removing the video while it is being watched.
 - Saves contain local provider metadata and expire after 28 days along with the catalog. Refreshable long-term saved references are future work.
 - API quotas, video removals, regional restrictions, and disabled embedding can interrupt playback/discovery. The app offers an Open on YouTube link.
@@ -41,15 +42,15 @@ YouTube discovery has daily quotas. Fikragram fetches bounded batches, reuses a 
 Requirements: macOS with Xcode supporting iOS 17+, no third-party Swift dependencies.
 
 ```sh
-swiftc -swift-version 5 Core/Video.swift Undim/YouTubeService.swift Tests/Runner.swift -o /tmp/undim-checks
-/tmp/undim-checks
+swiftc -swift-version 5 Core/Video.swift Core/Usefulness.swift Fikragram/YouTubeService.swift Tests/Runner.swift -o /tmp/fikragram-checks
+/tmp/fikragram-checks
 swift scripts/make-icon.swift
 bash scripts/build-ipa.sh
 ```
 
 Or push to `main`, then open [Actions](https://github.com/AzmiHaider92/Fikragram/actions). Download the **Fikragram-iPhone** artifact from the successful build. It contains `Fikragram.ipa`.
 
-The included temporary icon is a simple U/sun mark rendered during the build. It can be replaced independently of the app.
+The included icon is a simple F and spark mark rendered during the build. It can be replaced independently of the app.
 
 ## Install from Windows
 
@@ -67,11 +68,13 @@ The build's ad-hoc signature alone does not authorize device installation. AltSt
 | Location | Purpose |
 | --- | --- |
 | `Core/Video.swift` | Models, duration parsing, eligibility, duplicate handling, cache expiry |
-| `Undim/YouTubeService.swift` | Official search and video metadata requests |
-| `Undim/FeedStore.swift` | Discovery pagination, preferences, saves and cache |
-| `Undim/YouTubePlayer.swift` | Official player in WKWebView, installed bundle-ID referrer |
-| `Undim/RootView.swift` | Feed, Explore and Saved |
-| `Undim/PreferencesView.swift` | Interests, key connection and source status |
+| `Core/Usefulness.swift` | Word-rule score, learned taste, ranking |
+| `Fikragram/OnDeviceJudge.swift` | Apple on-device model verdicts |
+| `Fikragram/YouTubeService.swift` | Official search and video metadata requests |
+| `Fikragram/FeedStore.swift` | Discovery pagination, preferences, saves and cache |
+| `Fikragram/YouTubePlayer.swift` | Official player in WKWebView, installed bundle-ID referrer |
+| `Fikragram/RootView.swift` | Feed, Explore and Saved |
+| `Fikragram/PreferencesView.swift` | Interests, key connection and source status |
 | `Tests/Runner.swift` | Deterministic core and mocked HTTP integration checks |
 
 ## Development sequence

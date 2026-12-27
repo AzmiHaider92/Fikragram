@@ -19,8 +19,8 @@ enum DiscoveryError: LocalizedError {
 struct YouTubeService {
     var session: URLSession = .shared
 
-    func discover(interest: Interest, key: String, page: String?) async throws -> DiscoveryPage {
-        var params = ["part": "snippet", "type": "video", "q": interest.query,
+    func discover(interest: Interest, variant: Int = 0, key: String, page: String?) async throws -> DiscoveryPage {
+        var params = ["part": "snippet", "type": "video", "q": interest.query(variant),
                       "maxResults": "30", "videoDuration": "short", "videoEmbeddable": "true",
                       "safeSearch": "strict", "relevanceLanguage": "en", "order": "relevance"]
         if let page { params["pageToken"] = page }
@@ -34,8 +34,12 @@ struct YouTubeService {
                   FeedRules.eligible(seconds: seconds, embeddable: item.status.embeddable,
                                      live: item.snippet.liveBroadcastContent ?? "none", category: item.snippet.categoryId) else { return nil }
             let image = item.snippet.thumbnails.high ?? item.snippet.thumbnails.medium ?? item.snippet.thumbnails.defaultImage
+            let summary = String((item.snippet.description ?? "").prefix(500))
             return Video(id: item.id, title: item.snippet.title, creator: item.snippet.channelTitle,
-                         thumbnail: image?.url, seconds: seconds, interest: interest, discoveredAt: Date())
+                         thumbnail: image?.url, seconds: seconds, interest: interest, discoveredAt: Date(),
+                         creatorID: item.snippet.channelId, summary: summary,
+                         rulesScore: Usefulness.score(title: item.snippet.title, summary: summary, tags: item.snippet.tags ?? [],
+                                                      category: item.snippet.categoryId, seconds: seconds))
         }
         return DiscoveryPage(videos: videos, nextPage: search.nextPageToken)
     }
@@ -80,6 +84,9 @@ private struct VideoResponse: Decodable {
     struct Snippet: Decodable {
         let title: String
         let channelTitle: String
+        let channelId: String?
+        let description: String?
+        let tags: [String]?
         let categoryId: String?
         let liveBroadcastContent: String?
         let thumbnails: Thumbnails
