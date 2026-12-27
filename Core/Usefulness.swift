@@ -114,9 +114,10 @@ enum FeedRanker {
         let days = now.timeIntervalSince(date) / 86400
         return days < 7 ? 8 : days < 30 ? 4 : 0
     }
+    /// `variety` adds up to that many random points, so each refresh gives a different mix.
     /// Best first, while avoiding runs of the same topic or creator.
-    static func order(_ videos: [Video], taste: Taste, now: Date = Date()) -> [Video] {
-        var pool = videos.map { (video: $0, points: Double($0.score) + taste.affinity($0) + freshness($0, now: now)) }
+    static func order(_ videos: [Video], taste: Taste, variety: Double = 0, now: Date = Date()) -> [Video] {
+        var pool = videos.map { (video: $0, points: Double($0.score) + taste.affinity($0) + freshness($0, now: now) + (variety > 0 ? .random(in: 0...variety) : 0)) }
         var result: [Video] = []
         while !pool.isEmpty {
             let recentCreators = Set(result.suffix(3).map(\.creatorKey))

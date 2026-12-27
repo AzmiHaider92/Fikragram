@@ -63,13 +63,12 @@ struct SettingsView: View {
                         .onChange(of: store.autoplay) { _, _ in store.persist() }
                     Toggle("Subtitles (CC)", isOn: $store.captions)
                         .onChange(of: store.captions) { _, _ in store.persist() }
-                    Picker("YouTube player", selection: $store.desktopPlayer) {
-                        Text("Desktop").tag(true)
-                        Text("Phone").tag(false)
-                    }.onChange(of: store.desktopPlayer) { _, _ in store.persist() }
+                    Picker("Video start", selection: $store.startStyle) {
+                        ForEach(StartStyle.allCases) { Text($0.rawValue.uppercased()).tag($0) }
+                    }.pickerStyle(.menu).onChange(of: store.startStyle) { _, _ in store.persist() }
                     Toggle("Hide watched videos on refresh", isOn: $store.hideWatched)
                         .onChange(of: store.hideWatched) { _, _ in store.persist() }
-                } footer: { Text("The Desktop player is meant to show less on top of the video. If videos start slowly or not at all, choose Phone. A video counts as watched when you start playback. Your current video stays on screen until you leave it.") }
+                } footer: { Text("Video start: try A, B and C, and keep the one where YouTube’s pause sign goes away soonest. A video counts as watched when you start playback. Your current video stays on screen until you leave it.") }
                 .listRowBackground(Palette.card)
                 Section {
                     DisclosureGroup("Search all of YouTube (optional)") {
@@ -88,7 +87,7 @@ struct SettingsView: View {
                 Section {
                     Link("YouTube Terms of Service", destination: URL(string: "https://www.youtube.com/t/terms")!)
                     Link("Google Privacy Policy", destination: URL(string: "https://policies.google.com/privacy")!)
-                    Text("Fikragram 0.4.1 · Personal alpha\nPreferences and saves stay on your device. YouTube receives requests when you discover or play videos. No videos are downloaded.")
+                    Text("Fikragram 0.5 · Personal alpha\nPreferences and saves stay on your device. YouTube receives requests when you discover or play videos. No videos are downloaded.")
                         .font(.footnote).foregroundStyle(.secondary)
                 }.listRowBackground(Palette.card)
             }

@@ -23,7 +23,7 @@ struct RootView: View {
         .environmentObject(pool)
         .onAppear { let store = self.store; pool.onBlocked = { [weak store] id in store?.skipUnplayable(id) } }
         .onChange(of: store.captions, initial: true) { _, on in pool.captions = on }
-        .onChange(of: store.desktopPlayer, initial: true) { _, on in pool.useDesktopPlayer(on) }
+        .onChange(of: store.startStyle, initial: true) { _, style in pool.use(style) }
         .onChange(of: phase) { _, phase in if phase == .background { store.saveNow() } }
         .task { await store.start() }
     }
@@ -48,6 +48,8 @@ struct FeedView: View {
     var openSettings: () -> Void
     @State private var currentID: String?
     @State private var playingID: String?
+    @Environment(\.scenePhase) private var phase
+    @State private var leftAt: Date?
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 10) {
@@ -62,7 +64,7 @@ struct FeedView: View {
                         }
                     }
                     if store.loading { ProgressView() } else {
-                        Button { Task { playingID = nil; await store.refresh(); currentID = store.visible.first?.id } } label: { Image(systemName: "arrow.clockwise") }
+                        Button { Task { await refreshFeed() } } label: { Image(systemName: "arrow.clockwise") }
                             .accessibilityLabel("Refresh feed")
                     }
                 } else {
@@ -106,7 +108,23 @@ struct FeedView: View {
         }
         #endif
         .onChange(of: isVisible) { _, visible in if !visible { playingID = nil } }
+        .onChange(of: phase) { old, now in
+            if old == .active { pool.noteLeaving() }
+            if now == .background { leftAt = Date() }
+            guard now == .active else { return }
+            // A quick look elsewhere keeps your place. After two minutes away, the feed starts fresh.
+            if let leftAt, Date().timeIntervalSince(leftAt) > 120, store.connected { Task { await refreshFeed() } }
+            else if isVisible { pool.resumeAfterLeaving() }
+            leftAt = nil
+        }
         .onChange(of: store.topic) { _, _ in currentID = nil; playingID = nil }
+    }
+
+    private func refreshFeed() async {
+        playingID = nil
+        await store.refresh()
+        currentID = store.visible.first?.id
+        if isVisible, store.autoplay { playingID = currentID }
     }
 
     /// The current video, the next and the previous, in the order players should be readied.
@@ -160,7 +178,7 @@ struct FeedView: View {
                         else {
                             Text(store.message ?? "You’re caught up for now.").foregroundStyle(.secondary).multilineTextAlignment(.center)
                             Button("Check for new videos") {
-                                Task { if store.hasMore { await store.loadMore() } else { await store.refresh(); currentID = store.visible.first?.id } }
+                                Task { if store.hasMore { await store.loadMore() } else { await refreshFeed() } }
                             }.buttonStyle(.bordered)
                         }
                     }.padding(25).frame(maxWidth: .infinity).containerRelativeFrame(.vertical).id("feed-end")
@@ -168,6 +186,11 @@ struct FeedView: View {
             }
             .scrollIndicators(.hidden)
             .scrollTargetBehavior(.paging)
+            // In its own task, so redrawing the feed can't cancel the refresh halfway.
+            .refreshable { await Task { await refreshFeed() }.value }
+            .tint(Palette.accent)
+            // Keeps the scroll area off the tab bar. Touching it lets the next video show through the glass.
+            .padding(.bottom, 1)
             .scrollPosition(id: $currentID)
             .onChange(of: currentID) { _, id in
                 if playingID != id { playingID = nil }
@@ -240,18 +263,16 @@ struct VideoCard: View {
                     Text("\(video.creator) · YouTube").font(.caption2).foregroundStyle(.secondary)
                 }.lineLimit(1).frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
             }.buttonStyle(.plain).accessibilityHint("Shows details")
-            Button { store.toggleLike(video) } label: {
-                Image(systemName: store.liked.contains(video.id) ? "heart.fill" : "heart")
-            }.accessibilityLabel("More like this")
+            ShareLink(item: video.watchURL) { Image(systemName: "square.and.arrow.up") }.accessibilityLabel("Share")
             Button { store.toggleSaved(video) } label: {
                 Image(systemName: store.saved.contains(where: { $0.id == video.id }) ? "bookmark.fill" : "bookmark")
             }.accessibilityLabel("Save video")
             Menu {
+                Button(store.liked.contains(video.id) ? "Undo “More like this”" : "More like this", systemImage: "hand.thumbsup") { store.toggleLike(video) }
                 Button(store.captions ? "Turn subtitles off" : "Turn subtitles on", systemImage: "captions.bubble") { store.captions.toggle(); store.persist() }
                 Button("Not for me", systemImage: "hand.thumbsdown") { store.hide(video) }
                 Button("Hide this creator", systemImage: "person.slash") { store.block(video) }
                 Link(destination: video.watchURL) { Label("Open on YouTube", systemImage: "arrow.up.right") }
-                ShareLink(item: video.watchURL)
             } label: { Image(systemName: "ellipsis").frame(width: 24, height: 40) }.accessibilityLabel("Video options")
         }.font(.body)
     }

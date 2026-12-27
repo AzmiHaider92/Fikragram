@@ -15,7 +15,7 @@ import SwiftUI
     @Published var hasKey = false
     @Published var autoplay = true
     @Published var captions = false
-    @Published var desktopPlayer = true
+    @Published var startStyle = StartStyle.b
     private var loadedTopics: Set<Interest> = []
     private let feed = ShortsFeed()
     @Published var topic: Interest?
@@ -27,6 +27,7 @@ import SwiftUI
     private var shown: Set<String> = []
     private var variants: [String: Int] = [:]
     private var newestFirst = false
+    private var passed: Set<String> = []
     private var judgeTask: Task<Void, Never>?
     private var key = ""
     private var pages: [Interest: String] = [:]
@@ -41,7 +42,7 @@ import SwiftUI
         hasKey = !key.isEmpty
         connected = hasKey || defaults.bool(forKey: "youtubeConnected")
         captions = defaults.bool(forKey: "captions")
-        desktopPlayer = defaults.object(forKey: "desktopPlayer") as? Bool ?? true
+        startStyle = StartStyle(rawValue: defaults.string(forKey: "startStyle") ?? "") ?? .b
         autoplay = defaults.object(forKey: "autoplay") as? Bool ?? true
         if let names = defaults.array(forKey: "interests") as? [String] {
             let restored = Set(names.compactMap(Interest.init(rawValue:)))
@@ -56,7 +57,8 @@ import SwiftUI
         variants = defaults.dictionary(forKey: "variants") as? [String: Int] ?? [:]
         if let data = defaults.data(forKey: "taste"), let stored = try? JSONDecoder().decode(Taste.self, from: data) { taste = stored }
         saved = FeedRules.fresh(decode("saved"))
-        videos = FeedRules.fresh(decode("catalog"))
+        // Every launch opens on a new mix, straight from what is already on the phone.
+        videos = FeedRanker.order(FeedRules.fresh(decode("catalog")).filter { !hideWatched || !watched.contains($0.id) }, taste: taste, variety: 14)
         #if DEBUG
         if defaults.bool(forKey: "demo") { loadDemo(); return }
         if defaults.bool(forKey: "autoConnect") {
@@ -103,11 +105,10 @@ import SwiftUI
         persist()
         await refresh()
     }
-    /// Called at launch: shows the cached feed at once and checks for new videos every couple of hours.
+    /// Called at launch. The saved videos show at once; new uploads are mixed in behind the first card.
     func start() async {
         guard connected, !loading else { return }
-        let last = defaults.object(forKey: "lastRefresh") as? Date ?? .distantPast
-        if videos.isEmpty || Date().timeIntervalSince(last) > 2 * 3600 { await refresh() }
+        if videos.isEmpty { await refresh() } else { await loadMore(); rerankUpcoming() }
     }
     func addSearchKey(_ input: String) async {
         let input = input.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -140,6 +141,7 @@ import SwiftUI
         generation += 1
         // Keep cache visible while refreshing, remove watched clips only between sessions/refreshes.
         videos = FeedRules.fresh(videos).filter { !hideWatched || !watched.contains($0.id) }
+        passed = shown
         shown = []
         newestFirst = true
         // Move each topic to its next search so a refresh brings different videos.
@@ -169,7 +171,12 @@ import SwiftUI
                 let oldCount = videos.count
                 let merged = FeedRules.merge(videos, FeedRanker.order(wanted, taste: taste), blocked: omitted)
                 // After a refresh the new batch goes on top; while scrolling it goes at the end.
-                videos = newestFirst ? Array(merged[oldCount...] + merged[..<oldCount]) : merged
+                if newestFirst {
+                    // A refresh mixes everything again. Videos already scrolled past go to the back.
+                    let fresh = Set(merged[oldCount...].map(\.id))
+                    let mixed = FeedRanker.order(merged, taste: taste, variety: 14)
+                    videos = mixed.filter { !passed.contains($0.id) || fresh.contains($0.id) } + mixed.filter { passed.contains($0.id) && !fresh.contains($0.id) }
+                } else { videos = merged }
                 newestFirst = false
                 if message == nil && visible.isEmpty {
                     message = "Nothing passed your usefulness filter. Try a more relaxed setting or more topics."
@@ -204,7 +211,7 @@ import SwiftUI
             print("CHECK channels loaded=\(results.filter { $0.1 != nil }.count) of \(results.count)")
             #endif
             if batch.isEmpty { message = "Couldn’t reach YouTube. Check your connection and try again." }
-            else { message = nil; defaults.set(Date(), forKey: "lastRefresh") }
+            else { message = nil }
             return
         }
         guard hasKey else { return }
@@ -350,7 +357,7 @@ import SwiftUI
         defaults.set(connected, forKey: "youtubeConnected")
         defaults.set(autoplay, forKey: "autoplay")
         defaults.set(captions, forKey: "captions")
-        defaults.set(desktopPlayer, forKey: "desktopPlayer")
+        defaults.set(startStyle.rawValue, forKey: "startStyle")
         defaults.set(strictness.rawValue, forKey: "strictness")
         defaults.set(Array(blockedCreators), forKey: "blockedCreators")
         defaults.set(variants, forKey: "variants")
