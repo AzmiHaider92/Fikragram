@@ -3,6 +3,11 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      screenshots:
+        description: Also run the slow simulator check (uses many macOS minutes)
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
@@ -39,7 +44,7 @@ jobs:
           retention-days: 7
   # Manual runs also launch the app in a simulator with sample cards and capture each tab.
   screenshots:
-    if: github.event_name == 'workflow_dispatch'
+    if: inputs.screenshots
     runs-on: macos-26
     timeout-minutes: 30
     steps:

@@ -29,7 +29,7 @@ Instagram and TikTok have Connect buttons that explain why they can't be connect
 - **YouTube only** is implemented. Instagram and TikTok are labeled Planned; there are no fake results or simulated source integrations.
 - The YouTube API does not provide a reliable public Shorts-only flag. This alpha finds short videos, including Shorts, and validates their actual duration. It can also include short horizontal videos.
 - Usefulness scoring reads text only; it is not video understanding or fact-checking. Good educational quality cannot be guaranteed by titles, categories, duration, and search alone.
-- The video on screen starts by itself after a swipe settles (switch off in Settings). Only the visible selected video has a player, and it is torn down when swiped away, changing tabs, or opening preferences.
+- The video on screen starts by itself after a swipe settles (switch off in Settings). Up to three official players are reused: current, next and previous. Only the visible one plays; the others are cued without playing.
 - Watched means playback started, not that the whole video was completed. Watched content is removed on refresh to avoid removing the video while it is being watched.
 - Saves contain local provider metadata and expire after 28 days along with the catalog. Refreshable long-term saved references are future work.
 - API quotas, video removals, regional restrictions, and disabled embedding can interrupt playback/discovery. The app offers an Open on YouTube link.

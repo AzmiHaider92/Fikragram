@@ -21,7 +21,7 @@ struct RootView: View {
         // Waiting players sit behind the opaque screens at full size, ready to be shown.
         .background(PlayerParking(pool: pool).accessibilityHidden(true))
         .environmentObject(pool)
-        .onAppear { pool.onBlocked = { [weak store] id in store?.skipUnplayable(id) } }
+        .onAppear { let store = self.store; pool.onBlocked = { [weak store] id in store?.skipUnplayable(id) } }
         .onChange(of: phase) { _, phase in if phase == .background { store.saveNow() } }
         .task { await store.start() }
     }
@@ -104,7 +104,7 @@ struct FeedView: View {
     private var nearby: [String] {
         let ids = store.visible.map(\.id)
         guard store.connected, isVisible, let index = currentID == nil ? ids.indices.first : ids.firstIndex(where: { $0 == currentID }) else { return [] }
-        return [index, index + 1, index - 1].filter(ids.indices.contains).map { ids[$0] }
+        return [index, index + 1, index - 1].filter { ids.indices.contains($0) }.map { ids[$0] }
     }
 
     private var notConnected: some View {

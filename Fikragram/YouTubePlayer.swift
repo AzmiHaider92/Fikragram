@@ -7,7 +7,7 @@ import WebKit
 @MainActor final class PlayerPool: ObservableObject {
     /// Holds waiting players behind the feed. WebKit pauses pages that aren't in a window.
     let parking = UIView()
-    var onBlocked: (String) -> Void = { _ in }
+    var onBlocked: @MainActor (String) -> Void = { _ in }
     private var slots: [PlayerSlot] = []
     private var wanted: [String] = []
     private var neighborTask: Task<Void, Never>?
@@ -55,7 +55,7 @@ import WebKit
     }
 
     func attach(_ id: String, to container: UIView, onStarted: @escaping () -> Void, onFailure: @escaping (String) -> Void) {
-        let slot = slot(for: id)
+        let slot = self.slot(for: id)
         #if DEBUG
         print("CHECK attach \(id) prepared=\(slot.isReady)")
         #endif
