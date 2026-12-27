@@ -85,8 +85,8 @@ struct PausedAt: Equatable { let time: Double; let duration: Double }
         slot.onPaused = onPaused
         slot.onFailure = onFailure
         slot.play()
-        // The card's thumbnail stays until the video begins loading. Until then YouTube shows only its big start button.
-        slot.showWhenLoading(in: container)
+        // The card's thumbnail stays until the video starts. Until then YouTube shows only its big start button.
+        slot.showWhenStarted(in: container)
     }
 
     func seek(_ id: String, to time: Double) { slots.first { $0.videoID == id }?.seek(to: time) }
@@ -147,12 +147,12 @@ struct PausedAt: Equatable { let time: Double; let duration: Double }
     private var booted = false
     private(set) var isPlaying = false
     weak var pool: PlayerPool?
-    /// The card this player will move to once its video begins loading.
+    /// The card this player will move to once its video starts.
     weak var waitingContainer: UIView?
-    func showWhenLoading(in container: UIView) {
+    func showWhenStarted(in container: UIView) {
         waitingContainer = container
         // If nothing happens, show the player anyway, so its own start button can be used.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { [weak self, weak container] in
+        DispatchQueue.main.asyncAfter(deadline: .now() + 7) { [weak self, weak container] in
             if let self, let container, self.waitingContainer === container { self.show() }
         }
     }
@@ -243,7 +243,6 @@ struct PausedAt: Equatable { let time: Double; let duration: Double }
           onApiChange:function(){if(!captions)applyCaptions()},
           onStateChange:function(e){
             changed=Date.now();
-            if(e.data!==5&&e.data!==2)post('loading');
             if(e.data===1){
               post('started');
               applyCaptions()}
@@ -272,14 +271,11 @@ struct PausedAt: Equatable { let time: Double; let duration: Double }
         }
         // Ignore late news about a video this player no longer holds.
         guard id == videoID else { return }
-        if event == "loading" {
-            if wantsPlay { show() }
-            return
-        }
         if event == "started" {
             // A play request can land just after the viewer has moved on.
             guard wantsPlay else { run("pause()"); return }
             isPlaying = true
+            show()
             pool?.started(id)
             onStarted?()
         } else if event.hasPrefix("paused:"), wantsPlay {

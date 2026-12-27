@@ -209,6 +209,9 @@ struct VideoCard: View {
     /// Set while the viewer has the video paused. The progress bar shows only then.
     @State private var paused: PausedAt?
     @State private var details = false
+    @State private var started = false
+    /// The video is taking a while, so the thumbnail gets a spinner.
+    @State private var slow = false
     var body: some View {
         VStack(spacing: 0) {
             GeometryReader { geometry in
@@ -228,9 +231,12 @@ struct VideoCard: View {
                             }
                         }.frame(maxWidth: .infinity, maxHeight: .infinity).contentShape(Rectangle())
                     }.buttonStyle(.plain).accessibilityLabel("Play \(video.title)")
+                    if playing && slow && !started && playerError == nil {
+                        ProgressView().controlSize(.large).tint(.white).padding(18).background(.black.opacity(0.45), in: Circle())
+                    }
                     if playing {
                         YouTubePlayer(pool: pool, videoID: video.id,
-                                      onStarted: { paused = nil; store.didWatch(video) },
+                                      onStarted: { paused = nil; started = true; store.didWatch(video) },
                                       onPaused: { paused = $0 },
                                       onFailure: { playerError = $0 })
                     }
@@ -247,7 +253,13 @@ struct VideoCard: View {
                 } else { info }
             }.frame(height: 48).padding(.horizontal, 14)
         }
-        .onChange(of: playing) { _, playing in if !playing { paused = nil } }
+        .onChange(of: playing) { _, playing in if !playing { paused = nil; started = false } }
+        .task(id: playing) {
+            slow = false
+            guard playing else { return }
+            try? await Task.sleep(nanoseconds: 800_000_000)
+            if !Task.isCancelled { slow = true }
+        }
         .sheet(isPresented: $details) { VideoDetails(video: video) }
     }
 

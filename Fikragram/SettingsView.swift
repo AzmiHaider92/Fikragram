@@ -91,7 +91,7 @@ struct SettingsView: View {
                 Section {
                     Link("YouTube Terms of Service", destination: URL(string: "https://www.youtube.com/t/terms")!)
                     Link("Google Privacy Policy", destination: URL(string: "https://policies.google.com/privacy")!)
-                    Text("Fikragram 0.7 · Personal alpha\nVideos haven’t been fact-checked. Health videos are general information, not medical advice.\nPreferences and saves stay on your device. YouTube receives requests when you discover or play videos. No videos are downloaded.")
+                    Text("Fikragram 0.7.1 · Personal alpha\nVideos haven’t been fact-checked. Health videos are general information, not medical advice.\nPreferences and saves stay on your device. YouTube receives requests when you discover or play videos. No videos are downloaded.")
                         .font(.footnote).foregroundStyle(.secondary)
                 }.listRowBackground(Palette.card)
             }
