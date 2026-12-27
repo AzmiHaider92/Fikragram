@@ -1,0 +1,41 @@
+name: Build Undim for iPhone
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: undim-ios-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: macos-26-intel
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Test discovery and feed rules
+        run: |
+          swiftc -swift-version 5 Core/Video.swift Undim/YouTubeService.swift Tests/Runner.swift -o "$RUNNER_TEMP/undim-checks"
+          "$RUNNER_TEMP/undim-checks"
+      - name: Generate app icon
+        run: swift scripts/make-icon.swift
+      - name: Build and package for AltStore
+        run: bash scripts/build-ipa.sh
+      - name: Save iPhone package
+        uses: actions/upload-artifact@v6
+        with:
+          name: Undim-iPhone
+          path: build/Undim.ipa
+          if-no-files-found: error
+          retention-days: 14
+      - name: Save build log
+        if: failure()
+        uses: actions/upload-artifact@v6
+        with:
+          name: Undim-build-diagnostics
+          path: build/xcodebuild.log
+          if-no-files-found: ignore
+          retention-days: 7

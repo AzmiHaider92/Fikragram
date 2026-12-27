@@ -1,0 +1,71 @@
+import Foundation
+
+final class StubProtocol: URLProtocol {
+    static var handler: ((URLRequest) throws -> (Int, Data))?
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func startLoading() {
+        do {
+            let (code, data) = try Self.handler!(request)
+            client?.urlProtocol(self, didReceive: HTTPURLResponse(url: request.url!, statusCode: code, httpVersion: nil, headerFields: nil)!, cacheStoragePolicy: .notAllowed)
+            client?.urlProtocol(self, didLoad: data)
+            client?.urlProtocolDidFinishLoading(self)
+        } catch { client?.urlProtocol(self, didFailWithError: error) }
+    }
+    override func stopLoading() {}
+}
+
+@main struct Checks {
+    static func main() async throws {
+        expect(FeedRules.seconds(from: "PT1M30S") == 90, "ISO minute/second duration")
+        expect(FeedRules.seconds(from: "PT1H2M3S") == 3723, "hour duration")
+        expect(FeedRules.seconds(from: "PT180S") == 180, "seconds-only duration")
+        expect(FeedRules.seconds(from: "PT") == nil, "reject empty duration")
+        expect(FeedRules.seconds(from: "garbage") == nil, "reject malformed duration")
+        expect(!FeedRules.eligible(seconds: 181, embeddable: true, live: "none", category: "27"), "exclude long videos")
+        expect(!FeedRules.eligible(seconds: 40, embeddable: false, live: "none", category: "27"), "exclude disabled embeds")
+        expect(!FeedRules.eligible(seconds: 40, embeddable: true, live: "live", category: "27"), "exclude livestreams")
+        expect(!FeedRules.eligible(seconds: 40, embeddable: true, live: "none", category: "10"), "exclude music category")
+        expect(FeedRules.eligible(seconds: 180, embeddable: true, live: "none", category: "27"), "include three-minute educational candidates")
+        expect(!FeedRules.validID("<script>"), "reject unsafe embed IDs")
+        let now = Date()
+        let first = Video(id: "abcdefghijk", title: "First", creator: "Teacher", thumbnail: nil, seconds: 30, interest: .science, discoveredAt: now)
+        let blocked = Video(id: "12345678901", title: "Blocked", creator: "Teacher", thumbnail: nil, seconds: 30, interest: .science, discoveredAt: now)
+        expect(FeedRules.merge([first], [first, blocked], blocked: [blocked.id]).count == 1, "deduplicate and hide")
+        let expired = Video(id: "oldvideo001", title: "Old", creator: "Teacher", thumbnail: nil, seconds: 30, interest: .science, discoveredAt: now.addingTimeInterval(-29 * 86400))
+        expect(FeedRules.fresh([first, expired], now: now).map(\.id) == [first.id], "expire provider metadata")
+
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [StubProtocol.self]
+        let service = YouTubeService(session: URLSession(configuration: configuration))
+        var paths: [String] = []
+        StubProtocol.handler = { request in
+            let url = request.url!
+            let components = URLComponents(url: url, resolvingAgainstBaseURL: false)!
+            let params = Dictionary(uniqueKeysWithValues: components.queryItems!.map { ($0.name, $0.value ?? "") })
+            expect(request.value(forHTTPHeaderField: "X-Goog-Api-Key") == "test-key", "key sent as header")
+            expect(params["key"] == nil, "key absent from URL")
+            paths.append(url.lastPathComponent)
+            if url.lastPathComponent == "search" {
+                expect(params["pageToken"] == "page-two", "page token preserved")
+                expect(params["order"] == "relevance", "stable pagination order")
+                expect(params["videoEmbeddable"] == "true", "embeddable discovery")
+                return (200, Data(#"{"nextPageToken":"page-three","items":[{"id":{"videoId":"abcdefghijk"}},{"id":{"videoId":"12345678901"}}]}"#.utf8))
+            }
+            return (200, Data(#"{"items":[{"id":"abcdefghijk","snippet":{"title":"Science in a minute","channelTitle":"Teacher","categoryId":"27","liveBroadcastContent":"none","thumbnails":{}},"contentDetails":{"duration":"PT50S"},"status":{"embeddable":true}},{"id":"12345678901","snippet":{"title":"Too long","channelTitle":"Teacher","thumbnails":{}},"contentDetails":{"duration":"PT10M"},"status":{"embeddable":true}}]}"#.utf8))
+        }
+        let result = try await service.discover(interest: .science, key: "test-key", page: "page-two")
+        expect(result.nextPage == "page-three", "next page retained after filtering")
+        expect(result.videos.map(\.id) == [first.id], "metadata duration filter integrated")
+        expect(paths == ["search", "videos"], "search followed by metadata validation")
+        StubProtocol.handler = { _ in (403, Data(#"{"error":{"errors":[{"reason":"quotaExceeded"}]}}"#.utf8)) }
+        do {
+            _ = try await service.discover(interest: .science, key: "test-key", page: nil)
+            fatalError("Expected quota error")
+        } catch DiscoveryError.quota { }
+        print("PASS: feed eligibility, duplicate handling, cache expiry, API decoding, pagination, key handling and quota errors")
+    }
+    static func expect(_ condition: @autoclosure () -> Bool, _ name: String) {
+        guard condition() else { fatalError("FAIL: \(name)") }
+    }
+}
