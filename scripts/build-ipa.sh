@@ -9,6 +9,12 @@ package_dir=$(mktemp -d)
 trap 'rm -rf "$package_dir"' EXIT
 mkdir -p "$package_dir/Payload"
 ditto build/DerivedData/Build/Products/Release-iphoneos/Fikragram.app "$package_dir/Payload/Fikragram.app"
+binary="$package_dir/Payload/Fikragram.app/Fikragram"
+# The app must open on iOS versions without Apple's on-device model, so that framework has to be weakly linked.
+links=$(otool -l "$binary" | grep -B2 'FoundationModels.framework' || true)
+echo "FoundationModels link: $links"
+[[ "$links" == *LC_LOAD_WEAK_DYLIB* ]]
+/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' -c 'Print :CFBundleShortVersionString' -c 'Print :MinimumOSVersion' "$package_dir/Payload/Fikragram.app/Info.plist"
 codesign --force --sign - "$package_dir/Payload/Fikragram.app"
 codesign --verify --deep --strict "$package_dir/Payload/Fikragram.app"
 ditto -c -k --keepParent "$package_dir/Payload" "$PWD/build/Fikragram.ipa"
