@@ -7,7 +7,7 @@ let app = NSApplication.shared; app.setActivationPolicy(.regular)
 let win = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 800, height: 700), styleMask: [.titled], backing: .buffered, defer: false)
 win.makeKeyAndOrderFront(nil)
 let h = H()
-let sizes = [(360, 640), (360, 340), (640, 360), (360, 420)]
+let sizes = [(360, 640)]
 func run(_ i: Int) {
   guard i < sizes.count else { exit(0) }
   let cfg = WKWebViewConfiguration(); cfg.mediaTypesRequiringUserActionForPlayback = []; cfg.websiteDataStore = .nonPersistent()
