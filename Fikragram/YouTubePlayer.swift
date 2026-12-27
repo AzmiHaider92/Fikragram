@@ -76,7 +76,15 @@ import WebKit
         }
     }
 
-    fileprivate func started(_ id: String) { if id == wanted.first { prepareNeighbors() } }
+    /// Refusals in a row. One means that video's owner blocks it; several mean YouTube is refusing everything.
+    private var refusals = 0
+    fileprivate func refused(_ slot: PlayerSlot) {
+        guard slot.isWanted else { return }
+        refusals += 1
+        if refusals <= 3 { onBlocked(slot.videoID) }
+        else { slot.onFailure?("YouTube isn’t letting videos play here right now. Open this one on YouTube, or try again later.") }
+    }
+    fileprivate func started(_ id: String) { refusals = 0; if id == wanted.first { prepareNeighbors() } }
 }
 
 @MainActor final class PlayerSlot: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
@@ -84,6 +92,7 @@ import WebKit
     private(set) var videoID = ""
     private(set) var isReady = false
     private var wantsPlay = false
+    var isWanted: Bool { wantsPlay }
     private var booted = false
     weak var pool: PlayerPool?
     var onStarted: (() -> Void)?
@@ -179,7 +188,7 @@ import WebKit
             onStarted?()
         } else if ["error:100", "error:101", "error:150"].contains(event) {
             // 100: removed. 101 and 150: the owner only allows it on YouTube.
-            pool?.onBlocked(id)
+            pool?.refused(self)
         } else if event.hasPrefix("error:"), wantsPlay {
             onFailure?("This video can’t play here. Open it on YouTube or swipe to the next one.")
         }

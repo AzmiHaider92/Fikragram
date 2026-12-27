@@ -76,7 +76,7 @@ import SwiftUI
 
     var visible: [Video] {
         videos.filter {
-            interests.contains($0.interest) && !hidden.contains($0.id) && !blockedCreators.contains($0.creatorKey)
+            interests.contains($0.interest) && !hidden.contains($0.id) && !unplayable.contains($0.id) && !blockedCreators.contains($0.creatorKey)
                 && (topic == nil || $0.interest == topic)
                 && ($0.score >= strictness.minimum || shown.contains($0.id))
         }
@@ -90,7 +90,9 @@ import SwiftUI
         if !judging { startJudging() }
     }
     /// The owner doesn't allow this video outside YouTube. Skip it without counting it as a dislike.
-    func skipUnplayable(_ id: String) { hidden.insert(id); persist() }
+    func skipUnplayable(_ id: String) { unplayable.insert(id) }
+    /// Only for this session, so a temporary YouTube problem never removes videos for good.
+    @Published private var unplayable: Set<String> = []
 
     func connectYouTube() async {
         connected = true
