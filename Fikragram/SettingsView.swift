@@ -2,6 +2,8 @@ import SwiftUI
 
 struct SettingsView: View {
     @EnvironmentObject private var store: FeedStore
+    @EnvironmentObject private var pool: PlayerPool
+    @State private var copied = false
     var showFeed: () -> Void
     @State private var unavailable: String?
     @State private var apiKey = ""
@@ -63,6 +65,10 @@ struct SettingsView: View {
                         .onChange(of: store.autoplay) { _, _ in store.persist() }
                     Toggle("Subtitles (CC)", isOn: $store.captions)
                         .onChange(of: store.captions) { _, _ in store.persist() }
+                    Button(copied ? "Copied. Paste it in the chat" : "Copy playback report") {
+                        UIPasteboard.general.string = "Fikragram 0.5.1, iOS \(UIDevice.current.systemVersion)\n" + pool.report.joined(separator: "\n")
+                        copied = true
+                    }.onDisappear { copied = false }
                     Toggle("Clear the pause sign quickly", isOn: $store.quickStart)
                         .onChange(of: store.quickStart) { _, _ in store.persist() }
                     Toggle("Hide watched videos on refresh", isOn: $store.hideWatched)
@@ -86,7 +92,7 @@ struct SettingsView: View {
                 Section {
                     Link("YouTube Terms of Service", destination: URL(string: "https://www.youtube.com/t/terms")!)
                     Link("Google Privacy Policy", destination: URL(string: "https://policies.google.com/privacy")!)
-                    Text("Fikragram 0.5 · Personal alpha\nPreferences and saves stay on your device. YouTube receives requests when you discover or play videos. No videos are downloaded.")
+                    Text("Fikragram 0.5.1 · Personal alpha\nPreferences and saves stay on your device. YouTube receives requests when you discover or play videos. No videos are downloaded.")
                         .font(.footnote).foregroundStyle(.secondary)
                 }.listRowBackground(Palette.card)
             }
