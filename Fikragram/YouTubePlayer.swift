@@ -25,6 +25,9 @@ struct YouTubePlayer: UIViewRepresentable {
     func updateUIView(_ webView: WKWebView, context: Context) {
         guard FeedRules.validID(videoID), context.coordinator.loadedID != videoID else { return }
         context.coordinator.loadedID = videoID
+        #if DEBUG
+        print("CHECK player created \(videoID)")
+        #endif
         let bundle = (Bundle.main.bundleIdentifier ?? "com.azmihaider.Fikragram").lowercased()
         let origin = "https://\(bundle)"
         let html = """
@@ -36,7 +39,8 @@ struct YouTubePlayer: UIViewRepresentable {
         function onYouTubeIframeAPIReady(){player=new YT.Player('player',{
           videoId:'\(videoID)',width:'100%',height:'100%',
           playerVars:{playsinline:1,controls:1,autoplay:1,origin:'\(origin)'},
-          events:{onStateChange:function(e){if(e.data===1)window.webkit.messageHandlers.player.postMessage('started')},
+          events:{onReady:function(e){window.webkit.messageHandlers.player.postMessage('ready');e.target.playVideo()},
+          onStateChange:function(e){window.webkit.messageHandlers.player.postMessage('state:'+e.data);if(e.data===1)window.webkit.messageHandlers.player.postMessage('started')},
           onError:function(e){window.webkit.messageHandlers.player.postMessage('error:'+e.data)}}
         });}
         </script><script src="https://www.youtube.com/iframe_api"></script></body></html>

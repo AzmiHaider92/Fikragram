@@ -57,10 +57,16 @@ import SwiftUI
         if defaults.bool(forKey: "demo") { loadDemo(); return }
         if defaults.bool(forKey: "autoConnect") {
             Task {
+                // Let the launch finish first, as it has when a person taps Connect.
+                try? await Task.sleep(nanoseconds: 3_000_000_000)
+                print("CHECK before connect connected=\(connected)")
                 await connectYouTube()
                 print("CHECK feed visible=\(visible.count) of \(videos.count) message=\(message ?? "none")")
                 for video in visible.prefix(12) { print("CHECK card \(video.interest.rawValue) | \(video.creator) | \(video.score) | \(video.title)") }
-                fflush(stdout)
+                for _ in 0..<8 {
+                    try? await Task.sleep(nanoseconds: 12_000_000_000)
+                    print("CHECK later visible=\(visible.count) loading=\(loading) shown=\(shown.count) watched=\(watched.count) hidden=\(hidden.count)")
+                }
             }
         }
         #endif
@@ -93,7 +99,7 @@ import SwiftUI
     }
     /// Called at launch: shows the cached feed at once and checks for new videos every couple of hours.
     func start() async {
-        guard connected else { return }
+        guard connected, !loading else { return }
         let last = defaults.object(forKey: "lastRefresh") as? Date ?? .distantPast
         if videos.isEmpty || Date().timeIntervalSince(last) > 2 * 3600 { await refresh() }
     }

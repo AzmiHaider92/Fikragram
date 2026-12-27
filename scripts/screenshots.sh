@@ -14,8 +14,8 @@ alive() { running=$(xcrun simctl spawn "$device" launchctl list); [[ "$running" 
 xcrun simctl launch "$device" $app; sleep 12; shot 1-not-connected; alive
 # 2. Connect with real YouTube data and let the first video start by itself.
 xcrun simctl launch --terminate-running-process --console-pty "$device" $app -autoConnect YES > build/live.txt 2>&1 &
-sleep 60; shot 2-live-feed; alive
-grep CHECK build/live.txt || echo "CHECK nothing reported"
+sleep 110; shot 2-live-feed; alive
+cat build/live.txt
 for tab in 1 2 3; do
   xcrun simctl launch --terminate-running-process "$device" $app -demo YES -startTab "$tab"
   sleep 8; shot "tab$tab"; alive
