@@ -128,6 +128,7 @@ enum FeedRanker {
             if taken[item.video.interest]! <= 25 { pool.append((item.video, item.points)) } else { rest.append(item.video) }
         }
         var result: [Video] = []
+        var used: [Interest: Int] = [:]
         while !pool.isEmpty {
             let recentCreators = Set(result.suffix(3).map(\.creatorKey))
             let lastTopic = result.last?.interest
@@ -135,12 +136,15 @@ enum FeedRanker {
             var best = 0
             var bestPoints = -Double.infinity
             for (index, item) in pool.enumerated() {
-                var points = item.points
+                // Each topic already shown steps back a little, so every topic gets its turn.
+                var points = item.points - Double(used[item.video.interest] ?? 0) * 6
                 if item.video.interest == lastTopic { points -= 16 } else if recentTopics.contains(item.video.interest) { points -= 10 }
                 if recentCreators.contains(item.video.creatorKey) { points -= 30 }
                 if points > bestPoints { best = index; bestPoints = points }
             }
-            result.append(pool.remove(at: best).video)
+            let chosen = pool.remove(at: best).video
+            used[chosen.interest, default: 0] += 1
+            result.append(chosen)
         }
         return result + rest
     }

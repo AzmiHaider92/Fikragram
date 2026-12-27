@@ -72,11 +72,16 @@ final class StubProtocol: URLProtocol {
         let many = Interest.allCases.flatMap { topic in (0..<90).map { clip("\(topic.rawValue)\($0)", "Clip \($0)", "\(topic.rawValue)\($0 % 6)", topic) } }
         let started = Date(), mixed = FeedRanker.order(many, taste: Taste())
         expect(mixed.count == many.count && Set(mixed.map(\.id)).count == many.count, "ranking keeps every video once")
-        expect(Set(mixed.prefix(21).map(\.interest)).count >= 7, "For you mixes many topics")
+        expect(Set(mixed.prefix(21).map(\.interest)).count >= 18, "For you mixes many topics")
         print("ranked \(many.count) in \(Int(Date().timeIntervalSince(started) * 1000)) ms, topics in first 21: \(Set(mixed.prefix(21).map(\.interest)).count)")
         // Real feeds, no key: what a person gets from one tap on Connect.
-        var live = 0, working = 0
-        for source in Source.all { if let videos = try? await ShortsFeed().load(source), !videos.isEmpty { live += videos.count; working += 1 } }
+        var live = 0, working = 0, everything: [Video] = []
+        for source in Source.all { if let videos = try? await ShortsFeed().load(source), !videos.isEmpty { live += videos.count; working += 1; everything += videos } }
+        let shown = everything.filter { $0.score >= Strictness.balanced.minimum }
+        print("TOPICS: " + Interest.allCases.map { topic in "\(topic.rawValue) \(shown.filter { $0.interest == topic }.count)" }.joined(separator: ", "))
+        let first = FeedRanker.order(shown, taste: Taste(), variety: 14).prefix(21)
+        print("FIRST 21 cover \(Set(first.map(\.interest)).count) topics")
+        for video in first { print("FEED \(video.interest.title) | \(video.creator) | \(video.title.prefix(60))") }
         print("LIVE: \(working) of \(Source.all.count) channels, \(live) videos")
 
         let configuration = URLSessionConfiguration.ephemeral
