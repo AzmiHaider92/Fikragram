@@ -1,60 +1,10 @@
 name: Build Fikragram for iPhone
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
-    inputs:
-      screenshots:
-        description: Also run the slow simulator check (uses many macOS minutes)
-        type: boolean
-        default: false
-permissions:
-  contents: read
-concurrency:
-  group: fikragram-ios-${{ github.ref }}
-  cancel-in-progress: true
 jobs:
-  build:
-    runs-on: macos-26-intel
-    if: false
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          persist-credentials: false
-      - name: Test discovery and feed rules
-        run: |
-          swiftc -swift-version 5 Core/Video.swift Core/Usefulness.swift Core/Sources.swift Fikragram/YouTubeService.swift Tests/Runner.swift -o "$RUNNER_TEMP/fikragram-checks"
-          "$RUNNER_TEMP/fikragram-checks"
-      - name: Build and package for AltStore
-        run: bash scripts/build-ipa.sh
-      - name: Save iPhone package
-        uses: actions/upload-artifact@v6
-        with:
-          name: Fikragram-iPhone
-          path: build/Fikragram.ipa
-          if-no-files-found: error
-          retention-days: 14
-      - name: Save build log
-        if: failure()
-        uses: actions/upload-artifact@v6
-        with:
-          name: Fikragram-build-diagnostics
-          path: build/xcodebuild.log
-          if-no-files-found: ignore
-          retention-days: 7
-  # Manual runs also launch the app in a simulator with sample cards and capture each tab.
-  screenshots:
-    if: inputs.screenshots
+  probe:
     runs-on: macos-26
-    timeout-minutes: 30
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v6
-        with:
-          persist-credentials: false
-      - run: bash scripts/screenshots.sh
-      - uses: actions/upload-artifact@v6
-        with:
-          name: Fikragram-screenshots
-          path: build/screens
-          retention-days: 7
+      - run: swiftc -swift-version 5 probe.swift -o probe && ./probe
