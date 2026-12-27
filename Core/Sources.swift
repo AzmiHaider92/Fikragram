@@ -62,12 +62,28 @@ struct Source: Hashable {
 struct ShortsFeed {
     var session: URLSession = .shared
 
+    /// Tries up to three times: YouTube sometimes turns down a feed request that works a moment later.
     func load(_ source: Source) async throws -> [Video] {
+        var attempt = 0
+        while true {
+            do { return try await fetch(source) } catch {
+                attempt += 1
+                if attempt == 3 || Task.isCancelled { throw error }
+                try await Task.sleep(nanoseconds: UInt64.random(in: 600_000_000...1_400_000_000) * UInt64(attempt))
+            }
+        }
+    }
+
+    private func fetch(_ source: Source) async throws -> [Video] {
         var request = URLRequest(url: source.feedURL)
         request.timeoutInterval = 15
         request.cachePolicy = .reloadIgnoringLocalCacheData
         let (data, response) = try await session.data(for: request)
-        guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        #if DEBUG
+        if status != 200 { print("CHECK feed \(source.name) HTTP \(status)") }
+        #endif
+        guard status == 200 else { throw URLError(.badServerResponse) }
         return Self.parse(data, source: source)
     }
 

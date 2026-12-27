@@ -179,17 +179,26 @@ import SwiftUI
         if !missing.isEmpty {
             let feed = self.feed
             let results = await withTaskGroup(of: (Interest, [Video]?).self) { group in
-                for source in Source.all where missing.contains(source.interest) {
+                // Eight at a time: asking for every channel at once can get turned away.
+                var waiting = Source.all.filter { missing.contains($0.interest) }.shuffled()[...]
+                func addNext() {
+                    guard let source = waiting.popFirst() else { return }
                     group.addTask { (source.interest, try? await feed.load(source)) }
                 }
+                for _ in 0..<8 { addNext() }
                 var all: [(Interest, [Video]?)] = []
-                for await result in group { all.append(result) }
+                for await result in group { all.append(result); addNext() }
                 return all
             }
             guard requestGeneration == generation else { return }
             // Shuffled so that equal scores don't always favor the same channel.
             batch = results.flatMap { $0.1 ?? [] }.shuffled()
-            loadedTopics.formUnion(results.filter { $0.1 != nil }.map(\.0))
+            // A topic with a failed channel stays open, so reaching the end of the feed tries it again.
+            let failed = Set(results.filter { $0.1 == nil }.map(\.0))
+            loadedTopics.formUnion(missing.subtracting(failed))
+            #if DEBUG
+            print("CHECK channels loaded=\(results.filter { $0.1 != nil }.count) of \(results.count)")
+            #endif
             if batch.isEmpty { message = "Couldn’t reach YouTube. Check your connection and try again." }
             else { message = nil; defaults.set(Date(), forKey: "lastRefresh") }
             return
