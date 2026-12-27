@@ -1,4 +1,4 @@
-name: Build Undim for iPhone
+name: Build Fikragram for iPhone
 on:
   push:
     branches: [main]
@@ -27,15 +27,15 @@ jobs:
       - name: Save iPhone package
         uses: actions/upload-artifact@v6
         with:
-          name: Undim-iPhone
-          path: build/Undim.ipa
+          name: Fikragram-iPhone
+          path: build/Fikragram.ipa
           if-no-files-found: error
           retention-days: 14
       - name: Save build log
         if: failure()
         uses: actions/upload-artifact@v6
         with:
-          name: Undim-build-diagnostics
+          name: Fikragram-build-diagnostics
           path: build/xcodebuild.log
           if-no-files-found: ignore
           retention-days: 7

@@ -1,4 +1,4 @@
-# Undim
+# Fikragram
 
 **Get your spark back.**
 
@@ -19,11 +19,11 @@ A native iPhone app for automatically discovering short videos about science, dr
 
 1. In [Google Cloud](https://console.cloud.google.com/apis/library/youtube.googleapis.com), select or create your project and enable **YouTube Data API v3**.
 2. Create an API key for that API. Use API restrictions to limit the key to YouTube Data API v3. Application restrictions must be compatible with the API and this native client; restrictive mismatches produce a visible connection error.
-3. Open Undim → **You** → **Automatic discovery**, enter the key, and choose **Connect & find videos**.
+3. Open Fikragram → **You** → **Automatic discovery**, enter the key, and choose **Connect & find videos**.
 
 Do not commit keys or send them in issue reports. This personal alpha calls Google directly from the device. A public multi-user release needs a separately designed quota/authentication service rather than distributing a shared production key in the binary. A restricted personal key is still a credential and must not be assumed unextractable from a client device.
 
-YouTube discovery has daily quotas. Undim fetches bounded batches, reuses a local catalog, and reports quota failures. It does not promise unlimited discovery. The key's status reads **Key saved** until a live request succeeds or returns an error.
+YouTube discovery has daily quotas. Fikragram fetches bounded batches, reuses a local catalog, and reports quota failures. It does not promise unlimited discovery. The key's status reads **Key saved** until a live request succeeds or returns an error.
 
 ## Current limits
 
@@ -47,7 +47,7 @@ swift scripts/make-icon.swift
 bash scripts/build-ipa.sh
 ```
 
-Or push to `main`, then open [Actions](https://github.com/AzmiHaider92/Undim/actions). Download the **Undim-iPhone** artifact from the successful build. It contains `Undim.ipa`.
+Or push to `main`, then open [Actions](https://github.com/AzmiHaider92/Fikragram/actions). Download the **Fikragram-iPhone** artifact from the successful build. It contains `Fikragram.ipa`.
 
 The included temporary icon is a simple U/sun mark rendered during the build. It can be replaced independently of the app.
 
@@ -55,10 +55,10 @@ The included temporary icon is a simple U/sun mark rendered during the build. It
 
 Use the same AltServer / AltStore Classic setup as Vocalima:
 
-1. Download and unzip **Undim-iPhone**. Put `Undim.ipa` in iPhone Files.
+1. Download and unzip **Fikragram-iPhone**. Put `Fikragram.ipa` in iPhone Files.
 2. Keep AltServer running on Windows and connect your trusted iPhone.
 3. In AltStore, open **My Apps → +**, select the IPA, and let AltStore sign it.
-4. Refresh before the free-account signing period expires, as with Vocalima. Free accounts also limit active sideloaded apps; check whether AltStore plus Vocalima leaves space for Undim on your account.
+4. Refresh before the free-account signing period expires, as with Vocalima. Free accounts also limit active sideloaded apps; check whether AltStore plus Vocalima leaves space for Fikragram on your account.
 
 The build's ad-hoc signature alone does not authorize device installation. AltStore performs the actual Apple-account signing.
 
@@ -90,4 +90,4 @@ The build's ad-hoc signature alone does not authorize device installation. AltSt
 - [YouTube Terms of Service](https://www.youtube.com/t/terms)
 - [Google Privacy Policy](https://policies.google.com/privacy)
 
-No analytics SDK or developer-operated server is included. Google receives API requests, chosen search topics and normal network information during discovery, and its player may use storage/cookies under Google's policies. Local saved items and feedback are not uploaded by Undim. Clearing app data/removing the key in settings handles this alpha's local state; iOS Keychain entries should be removed through Disconnect before deleting the app.
+No analytics SDK or developer-operated server is included. Google receives API requests, chosen search topics and normal network information during discovery, and its player may use storage/cookies under Google's policies. Local saved items and feedback are not uploaded by Fikragram. Clearing app data/removing the key in settings handles this alpha's local state; iOS Keychain entries should be removed through Disconnect before deleting the app.

@@ -30,7 +30,7 @@ struct FeedView: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack {
-                Label("undim", systemImage: "sun.max.fill").font(.system(size: 29, weight: .bold, design: .rounded))
+                Label("Fikragram", systemImage: "sun.max.fill").font(.system(size: 26, weight: .bold, design: .rounded))
                 Spacer()
                 if store.loading { ProgressView() }
                 Button { Task { playingID = nil; await store.refresh() } } label: { Image(systemName: "arrow.clockwise") }

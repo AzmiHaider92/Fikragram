@@ -63,7 +63,7 @@ struct PreferencesView: View {
                 Section {
                     Link("YouTube Terms of Service", destination: URL(string: "https://www.youtube.com/t/terms")!)
                     Link("Google Privacy Policy", destination: URL(string: "https://policies.google.com/privacy")!)
-                    Text("Undim 0.1 · Personal alpha\nPreferences and saves stay on your device. YouTube receives requests when you discover or play videos. No videos are downloaded.")
+                    Text("Fikragram 0.1 · Personal alpha\nPreferences and saves stay on your device. YouTube receives requests when you discover or play videos. No videos are downloaded.")
                         .font(.footnote).foregroundStyle(.secondary)
                 }.listRowBackground(Palette.card)
             }
