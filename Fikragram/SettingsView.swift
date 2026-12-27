@@ -63,12 +63,11 @@ struct SettingsView: View {
                         .onChange(of: store.autoplay) { _, _ in store.persist() }
                     Toggle("Subtitles (CC)", isOn: $store.captions)
                         .onChange(of: store.captions) { _, _ in store.persist() }
-                    Picker("Video start", selection: $store.startStyle) {
-                        ForEach(StartStyle.allCases) { Text($0.rawValue.uppercased()).tag($0) }
-                    }.pickerStyle(.menu).onChange(of: store.startStyle) { _, _ in store.persist() }
+                    Toggle("Clear the pause sign quickly", isOn: $store.quickStart)
+                        .onChange(of: store.quickStart) { _, _ in store.persist() }
                     Toggle("Hide watched videos on refresh", isOn: $store.hideWatched)
                         .onChange(of: store.hideWatched) { _, _ in store.persist() }
-                } footer: { Text("Video start: try A, B and C, and keep the one where YouTube’s pause sign goes away soonest. A video counts as watched when you start playback. Your current video stays on screen until you leave it.") }
+                } footer: { Text("If videos stutter as they start, turn off “Clear the pause sign quickly”. A video counts as watched when you start playback. Your current video stays on screen until you leave it.") }
                 .listRowBackground(Palette.card)
                 Section {
                     DisclosureGroup("Search all of YouTube (optional)") {

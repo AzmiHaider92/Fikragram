@@ -1,12 +1,6 @@
 import SwiftUI
 import WebKit
 
-/// A: YouTube controls off, video cued then played. B: controls on. C: controls off, video loaded and started in one go.
-enum StartStyle: String, CaseIterable, Identifiable {
-    case a, b, c
-    var id: String { rawValue }
-}
-
 /// Where a video was when the viewer paused it.
 struct PausedAt: Equatable { let time: Double; let duration: Double }
 
@@ -22,12 +16,10 @@ struct PausedAt: Equatable { let time: Double; let duration: Double }
     var captions = false {
         didSet { if captions != oldValue { slots.forEach { $0.setCaptions(captions) } } }
     }
-    /// Which way videos are started. Only a real phone can show which one hides YouTube's overlay soonest.
-    private(set) var startStyle = StartStyle.b
-    func use(_ style: StartStyle) {
-        guard style != startStyle else { return }
-        startStyle = style
-        slots.forEach { $0.boot() }
+    /// YouTube keeps its controls up for several seconds when a new video starts, but hides them at once
+    /// when a paused video resumes. A split-second pause at the start uses that, through its public commands.
+    var quickStart = true {
+        didSet { if quickStart != oldValue { slots.forEach { $0.setQuickStart(quickStart) } } }
     }
     /// iOS stops videos when the app is left. Remember what was playing, to carry on when the viewer returns.
     private weak var interrupted: PlayerSlot?
@@ -164,6 +156,7 @@ struct PausedAt: Equatable { let time: Double; let duration: Double }
         #endif
         if isReady { run("play('\(videoID)')") }
     }
+    func setQuickStart(_ on: Bool) { if isReady { run("quick=\(on)") } }
     func setCaptions(_ on: Bool) { if isReady { run("setCaptions(\(on))") } }
     func pause() {
         wantsPlay = false
@@ -185,18 +178,21 @@ struct PausedAt: Equatable { let time: Double; let duration: Double }
         let bundle = (Bundle.main.bundleIdentifier ?? "com.azmihaider.Fikragram").lowercased()
         // The base URL identifies a sideloaded app by its actual installed bundle ID.
         let origin = "https://\(bundle)"
-        let style = pool?.startStyle ?? .b
         let html = """
         <!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1">
         <meta name="referrer" content="strict-origin-when-cross-origin">
         <link rel="preconnect" href="https://www.youtube.com"><link rel="preconnect" href="https://i.ytimg.com">
         <style>html,body{margin:0;width:100%;height:100%;background:transparent}#player{width:100%;height:100%}</style>
         </head><body><div id="player"></div><script>
-        var player, captions=\(pool?.captions == true), changed=0, begun=false, id='\(videoID)';
+        var player, captions=\(pool?.captions == true), changed=0, quick=\(pool?.quickStart != false), settled=false, settling=false, id='\(videoID)';
         function post(event){window.webkit.messageHandlers.player.postMessage(event+'|'+id)}
-        function cue(next){id=next;begun=false;player.cueVideoById(next)}
-        function play(next){if(id!==next||(\(style == .c)&&!begun)){id=next;begun=true;player.loadVideoById(next)}else{player.playVideo()}}
-        function pause(){player.pauseVideo()}
+        function cue(next){id=next;settled=settling=false;player.cueVideoById(next)}
+        function play(next){if(id!==next){id=next;settled=settling=false;player.loadVideoById(next)}else{player.playVideo()}}
+        function pause(){settling=false;player.pauseVideo()}
+        function resume(){if(settling){settling=false;player.playVideo()}}
+        // Loops just before the end, so YouTube's end screen doesn't appear.
+        setInterval(function(){if(!player||!player.getPlayerState||player.getPlayerState()!==1)return;
+          var d=player.getDuration();if(d>1&&d-player.getCurrentTime()<0.35)player.seekTo(0,true)},150);
         function applyCaptions(){try{
           if(!captions){player.unloadModule('captions');return}
           player.loadModule('captions');
@@ -208,12 +204,16 @@ struct PausedAt: Equatable { let time: Double; let duration: Double }
           var s=player.getPlayerState();if(s===1||s===3)player.pauseVideo();else player.playVideo()}
         function onYouTubeIframeAPIReady(){player=new YT.Player('player',{
           videoId:id,width:'100%',height:'100%',
-          playerVars:{playsinline:1,controls:\(style == .b ? 1 : 0),autoplay:0,rel:0,origin:'\(origin)'},
+          playerVars:{playsinline:1,controls:0,autoplay:0,rel:0,origin:'\(origin)'},
           events:{onReady:function(){post('ready')},
           onApiChange:function(){if(!captions)applyCaptions()},
           onStateChange:function(e){
             changed=Date.now();
-            if(e.data===1){post('started');applyCaptions()}
+            if(e.data===1){
+              post('started');
+              if(quick&&!settled){settled=settling=true;player.pauseVideo();setTimeout(resume,400);return}
+              applyCaptions()}
+            if(e.data===2&&settling){resume();return}
             if(e.data===2)post('paused:'+player.getCurrentTime()+':'+player.getDuration());
             if(e.data===0){player.seekTo(0);player.playVideo()}},
           onError:function(e){post('error:'+e.data)}}
