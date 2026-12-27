@@ -79,9 +79,9 @@ final class StubProtocol: URLProtocol {
         for source in Source.all { if let videos = try? await ShortsFeed().load(source), !videos.isEmpty { live += videos.count; working += 1; everything += videos } }
         let shown = everything.filter { $0.score >= Strictness.balanced.minimum }
         print("TOPICS: " + Interest.allCases.map { topic in "\(topic.rawValue) \(shown.filter { $0.interest == topic }.count)" }.joined(separator: ", "))
-        let first = FeedRanker.order(shown, taste: Taste(), variety: 14).prefix(21)
-        print("FIRST 21 cover \(Set(first.map(\.interest)).count) topics")
-        for video in first { print("FEED \(video.interest.title) | \(video.creator) | \(video.title.prefix(60))") }
+        let opening = FeedRanker.order(shown, taste: Taste(), variety: 14).prefix(21)
+        print("FIRST 21 cover \(Set(opening.map(\.interest)).count) topics")
+        for video in opening { print("FEED \(video.interest.title) | \(video.creator) | \(video.title.prefix(60))") }
         print("LIVE: \(working) of \(Source.all.count) channels, \(live) videos")
 
         let configuration = URLSessionConfiguration.ephemeral
