@@ -18,9 +18,15 @@ import SwiftUI
     @Published var captions = false
     private var loadedTopics: Set<Interest> = []
     private let feed = ShortsFeed()
-    /// One topic, picked in Explore. It wins over the group picked at the top of the feed.
-    @Published var topic: Interest?
     @Published var group: TopicGroup?
+
+    // Explore: videos from outside the chosen topics. Kept apart, so looking around never changes the feed.
+    @Published var explore: [Video] = []
+    @Published var exploreLoading = false
+    @Published var exploreTopic: Interest?
+    private var exploreQueue: [Source] = []
+    private var exploreRun = 0
+    private var seenCreators: Set<String> = []
     private var cachedVisible: [Video]?
     private var changes: Any?
     @Published var strictness: Strictness = .balanced
@@ -47,6 +53,7 @@ import SwiftUI
         hasKey = !key.isEmpty
         connected = hasKey || defaults.bool(forKey: "youtubeConnected")
         captions = defaults.bool(forKey: "captions")
+        seenCreators = Set(defaults.stringArray(forKey: "seenCreators") ?? [])
         autoplay = defaults.object(forKey: "autoplay") as? Bool ?? true
         if let names = defaults.array(forKey: "interests") as? [String] {
             let restored = Set(names.compactMap(Interest.init(rawValue:)))
@@ -93,15 +100,14 @@ import SwiftUI
         if let cachedVisible { return cachedVisible }
         let result = videos.filter {
             interests.contains($0.interest) && !hidden.contains($0.id) && !unplayable.contains($0.id) && !blockedCreators.contains($0.creatorKey)
-                && (topic == nil || $0.interest == topic) && (topic != nil || group == nil || $0.interest.group == group)
+                && (group == nil || $0.interest.group == group)
                 && ($0.score >= strictness.minimum || shown.contains($0.id))
         }
         cachedVisible = result
         return result
     }
     private var searchable: Set<Interest> {
-        if let topic { return [topic] }
-        return group.map { interests.intersection($0.topics) } ?? interests
+        group.map { interests.intersection($0.topics) } ?? interests
     }
     var hasMore: Bool {
         connected && (!searchable.isSubset(of: loadedTopics) || (hasKey && !searchable.isSubset(of: exhausted)))
@@ -250,6 +256,61 @@ import SwiftUI
         turn += 1
     }
 
+    func isRemoved(_ video: Video) -> Bool {
+        hidden.contains(video.id) || unplayable.contains(video.id) || blockedCreators.contains(video.creatorKey)
+    }
+
+    /// A new mix: mostly topics that are switched off, plus channels of the chosen topics not watched yet.
+    func refreshExplore() async {
+        guard connected else { return }
+        exploreRun += 1
+        if let exploreTopic {
+            exploreQueue = Source.all.filter { $0.interest == exploreTopic }.shuffled()
+        } else {
+            var unseen = Source.all.filter { interests.contains($0.interest) && !seenCreators.contains($0.id) }.shuffled()
+            // One channel from each topic in turn, so no topic takes over.
+            var topics = Interest.allCases.filter { !interests.contains($0) }.shuffled().map { topic in
+                Source.all.filter { $0.interest == topic }.shuffled()
+            }
+            var queue: [Source] = []
+            while topics.contains(where: { !$0.isEmpty }) {
+                for index in topics.indices {
+                    guard let source = topics[index].popLast() else { continue }
+                    queue.append(source)
+                    if queue.count % 4 == 3, let own = unseen.popLast() { queue.append(own) }
+                }
+            }
+            exploreQueue = queue + unseen
+            if exploreQueue.isEmpty { exploreQueue = Source.all.shuffled() }
+        }
+        exploreLoading = false
+        await loadMoreExplore(replacing: true)
+    }
+
+    func loadMoreExplore(replacing: Bool = false) async {
+        guard connected, !exploreLoading, !exploreQueue.isEmpty else { return }
+        exploreLoading = true
+        let run = exploreRun
+        let next = Array(exploreQueue.prefix(16))
+        exploreQueue.removeFirst(next.count)
+        let feed = self.feed
+        let found = await withTaskGroup(of: [Video].self) { group in
+            for source in next { group.addTask { (try? await feed.load(source)) ?? [] } }
+            var all: [[Video]] = []
+            for await videos in group { all.append(videos) }
+            return all
+        }
+        guard run == exploreRun else { return }
+        exploreLoading = false
+        let known = replacing ? [] : Set(explore.map(\.id))
+        let perChannel = exploreTopic == nil ? 5 : 15
+        let fresh = found.flatMap { videos in
+            videos.filter { $0.score >= strictness.minimum && !isRemoved($0) && !watched.contains($0.id) && !known.contains($0.id) }.shuffled().prefix(perChannel)
+        }
+        let ordered = FeedRanker.order(fresh, taste: taste, variety: 30)
+        if !replacing { explore += ordered } else if !ordered.isEmpty { explore = ordered }
+    }
+
     func toggleSaved(_ video: Video) {
         if saved.contains(where: { $0.id == video.id }) { saved.removeAll { $0.id == video.id } }
         else { saved.insert(video, at: 0) }
@@ -257,7 +318,7 @@ import SwiftUI
     }
     func toggleLike(_ video: Video) {
         if liked.contains(video.id) { liked.remove(video.id); taste.learn(video, -1) }
-        else { liked.insert(video.id); interests.insert(video.interest); taste.learn(video, 1) }
+        else { liked.insert(video.id); taste.learn(video, 1) }
         rerankUpcoming()
         persist()
     }
@@ -332,15 +393,13 @@ import SwiftUI
             sample("demovideo03", "This should be filtered out", "Sample Clickbait", .science, 5, "Nothing useful.")
         ]
         saved = [videos[1]]
-        topic = nil
     }
     #endif
-    func didWatch(_ video: Video) { if watched.insert(video.id).inserted { persist() } }
+    func didWatch(_ video: Video) { if watched.insert(video.id).inserted { seenCreators.insert(video.creatorKey); persist() } }
     func toggleInterest(_ interest: Interest) {
         if interests.contains(interest) {
             guard interests.count > 1 else { return }
             interests.remove(interest)
-            if topic == interest { topic = nil }
             if let group, interests.isDisjoint(with: group.topics) { self.group = nil }
         } else { interests.insert(interest) }
         persist()
@@ -375,6 +434,7 @@ import SwiftUI
         defaults.set(connected, forKey: "youtubeConnected")
         defaults.set(autoplay, forKey: "autoplay")
         defaults.set(captions, forKey: "captions")
+        defaults.set(Array(seenCreators), forKey: "seenCreators")
         defaults.set(strictness.rawValue, forKey: "strictness")
         defaults.set(Array(blockedCreators), forKey: "blockedCreators")
         defaults.set(variants, forKey: "variants")

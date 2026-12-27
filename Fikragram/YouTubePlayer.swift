@@ -84,10 +84,9 @@ struct PausedAt: Equatable { let time: Double; let duration: Double }
         slot.onStarted = onStarted
         slot.onPaused = onPaused
         slot.onFailure = onFailure
-        slot.webView.frame = container.bounds
-        slot.webView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-        container.addSubview(slot.webView)
         slot.play()
+        // The card's thumbnail stays until the video begins loading. Until then YouTube shows only its big start button.
+        slot.showWhenLoading(in: container)
     }
 
     func seek(_ id: String, to time: Double) { slots.first { $0.videoID == id }?.seek(to: time) }
@@ -95,7 +94,8 @@ struct PausedAt: Equatable { let time: Double; let duration: Double }
     func tapped(in container: UIView) { slots.first { $0.webView.superview === container }?.tapped() }
 
     func release(_ container: UIView) {
-        for slot in slots where slot.webView.superview === container {
+        for slot in slots where slot.webView.superview === container || slot.waitingContainer === container {
+            slot.waitingContainer = nil
             slot.pause()
             slot.clearCallbacks()
             park(slot)
@@ -147,6 +147,22 @@ struct PausedAt: Equatable { let time: Double; let duration: Double }
     private var booted = false
     private(set) var isPlaying = false
     weak var pool: PlayerPool?
+    /// The card this player will move to once its video begins loading.
+    weak var waitingContainer: UIView?
+    func showWhenLoading(in container: UIView) {
+        waitingContainer = container
+        // If nothing happens, show the player anyway, so its own start button can be used.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { [weak self, weak container] in
+            if let self, let container, self.waitingContainer === container { self.show() }
+        }
+    }
+    private func show() {
+        guard let container = waitingContainer else { return }
+        waitingContainer = nil
+        webView.frame = container.bounds
+        webView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        container.addSubview(webView)
+    }
     var onStarted: (() -> Void)?
     var onPaused: ((PausedAt) -> Void)?
     var onFailure: ((String) -> Void)?
@@ -227,6 +243,7 @@ struct PausedAt: Equatable { let time: Double; let duration: Double }
           onApiChange:function(){if(!captions)applyCaptions()},
           onStateChange:function(e){
             changed=Date.now();
+            if(e.data!==5&&e.data!==2)post('loading');
             if(e.data===1){
               post('started');
               applyCaptions()}
@@ -255,6 +272,10 @@ struct PausedAt: Equatable { let time: Double; let duration: Double }
         }
         // Ignore late news about a video this player no longer holds.
         guard id == videoID else { return }
+        if event == "loading" {
+            if wantsPlay { show() }
+            return
+        }
         if event == "started" {
             // A play request can land just after the viewer has moved on.
             guard wantsPlay else { run("pause()"); return }
@@ -269,6 +290,7 @@ struct PausedAt: Equatable { let time: Double; let duration: Double }
             // 100: removed. 101 and 150: the owner only allows it on YouTube.
             pool?.refused(self)
         } else if event.hasPrefix("error:"), wantsPlay {
+            show()
             onFailure?("This video can’t play here. Open it on YouTube or swipe to the next one.")
         }
     }

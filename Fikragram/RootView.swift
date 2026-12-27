@@ -9,11 +9,11 @@ struct RootView: View {
         TabView(selection: $tab) {
             FeedView(isVisible: tab == 0, openSettings: { tab = 3 })
                 .tabItem { Label("Feed", systemImage: "play.rectangle") }.tag(0)
-            ExploreView { interest in store.topic = interest; tab = 0 }
+            ExploreView(isVisible: tab == 1)
                 .tabItem { Label("Explore", systemImage: "sparkle.magnifyingglass") }.tag(1)
             SavedView(isVisible: tab == 2)
                 .tabItem { Label("Saved", systemImage: "bookmark") }.tag(2)
-            SettingsView(showFeed: { store.topic = nil; store.group = nil; tab = 0 })
+            SettingsView(showFeed: { store.group = nil; tab = 0 })
                 .tabItem { Label("Settings", systemImage: "gearshape") }.tag(3)
         }
         .toolbarBackground(Palette.background, for: .tabBar)
@@ -56,11 +56,9 @@ struct FeedView: View {
                 if store.connected {
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 6) {
-                            TopicChip(title: "For you", selected: store.topic == nil && store.group == nil) { store.topic = nil; store.group = nil }
-                            // A topic picked in Explore. Tap it to go back to everything.
-                            if let topic = store.topic { TopicChip(title: topic.title + "  ✕", selected: true) { store.topic = nil } }
+                            TopicChip(title: "For you", selected: store.group == nil) { store.group = nil }
                             ForEach(TopicGroup.allCases.filter { !store.interests.isDisjoint(with: $0.topics) }) { group in
-                                TopicChip(title: group.title, selected: store.topic == nil && store.group == group) { store.topic = nil; store.group = group }
+                                TopicChip(title: group.title, selected: store.group == group) { store.group = group }
                             }
                         }
                     }
@@ -115,7 +113,6 @@ struct FeedView: View {
             else if isVisible { pool.resumeAfterLeaving() }
             leftAt = nil
         }
-        .onChange(of: store.topic) { _, _ in currentID = nil; playingID = nil }
         .onChange(of: store.group) { _, _ in currentID = nil; playingID = nil }
     }
 
@@ -325,40 +322,6 @@ struct TopicChip: View {
                 .background(selected ? Palette.accent : Palette.card, in: Capsule())
                 .foregroundStyle(selected ? .black : .white)
         }.buttonStyle(.plain).accessibilityAddTraits(selected ? .isSelected : [])
-    }
-}
-
-struct ExploreView: View {
-    @EnvironmentObject private var store: FeedStore
-    var select: (Interest) -> Void
-    private let columns = [GridItem(.flexible(), spacing: 8), GridItem(.flexible())]
-    var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 20) {
-                    ForEach(TopicGroup.allCases) { group in
-                        VStack(alignment: .leading, spacing: 9) {
-                            Label { Text(group.title).font(.headline) } icon: { Image(systemName: group.symbol).foregroundStyle(Palette.accent) }
-                            LazyVGrid(columns: columns, spacing: 8) {
-                                ForEach(group.topics) { topic in
-                                    Button {
-                                        if !store.interests.contains(topic) { store.toggleInterest(topic) }
-                                        select(topic)
-                                        Task { await store.loadMore() }
-                                    } label: {
-                                        Text(topic.title).font(.subheadline).foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.8)
-                                            .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 14).padding(.vertical, 13)
-                                            .background(Palette.card, in: RoundedRectangle(cornerRadius: 12))
-                                    }.buttonStyle(.plain)
-                                }
-                            }
-                        }
-                    }
-                    Text("Videos are picked by channel, topic and text. They haven’t been fact-checked. Health videos are general information, not medical advice.")
-                        .font(.footnote).foregroundStyle(.secondary)
-                }.padding(18)
-            }.background(Palette.background).navigationTitle("Explore")
-        }
     }
 }
 
