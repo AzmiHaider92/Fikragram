@@ -22,6 +22,10 @@ struct PausedAt: Equatable { let time: Double; let duration: Double }
     /// If the desktop player can't start a video on this phone, go back to the phone player.
     fileprivate func fallBack() {
         guard desktopPlayer, !hasPlayed else { return }
+        #if DEBUG
+        print("CHECK fallback")
+        if UserDefaults.standard.bool(forKey: "autoConnect") { return }
+        #endif
         desktopPlayer = false
         slots.forEach { $0.boot() }
     }
@@ -51,7 +55,7 @@ struct PausedAt: Equatable { let time: Double; let duration: Double }
         if let existing = slots.first(where: { $0.videoID == id }) { return existing }
         let slot: PlayerSlot
         if slots.count < 3 {
-            slot = PlayerSlot()
+            slot = PlayerSlot(desktop: desktopPlayer)
             slot.pool = self
             slots.append(slot)
             park(slot)
@@ -125,12 +129,17 @@ struct PausedAt: Equatable { let time: Double; let duration: Double }
     private var playAt = Date()
     #endif
 
-    override init() {
+    /// The same as "Request Desktop Website" in Safari.
+    private static let desktopAgent = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.6 Safari/605.1.15"
+
+    init(desktop: Bool) {
         let configuration = WKWebViewConfiguration()
         configuration.allowsInlineMediaPlayback = true
         configuration.mediaTypesRequiringUserActionForPlayback = []
         webView = WKWebView(frame: .zero, configuration: configuration)
         super.init()
+        // Set before anything loads, so the very first player gets it too.
+        webView.customUserAgent = desktop ? Self.desktopAgent : nil
         configuration.userContentController.add(self, name: "player")
         #if DEBUG
         // Read-only report of which YouTube player loaded, for the automated check.
@@ -139,7 +148,7 @@ struct PausedAt: Equatable { let time: Double; let duration: Double }
           var seen=[].filter.call(document.querySelectorAll('button,[class*=controls],[class*=overlay],.ytp-chrome-top'),function(e){
             var r=e.getBoundingClientRect(),s=getComputedStyle(e);return r.width>20&&r.height>20&&s.visibility!=='hidden'&&s.display!=='none'&&s.opacity!=='0'});
           var p=document.querySelector('.html5-video-player');
-          window.webkit.messageHandlers.player.postMessage('dom '+(p?p.className:document.body.className)+' VISIBLE '+seen.map(function(e){return (e.className||e.tagName)+''}).join(', ').slice(0,500)+'|x')
+          window.webkit.messageHandlers.player.postMessage('dom ua='+(/iPhone/.test(navigator.userAgent)?'PHONE':'DESKTOP')+' phoneControls='+!!document.querySelector('.player-controls-content,.new-controls')+' url='+location.pathname+' app='+((window.ytcfg&&ytcfg.get&&ytcfg.get('INNERTUBE_CLIENT_NAME'))||'?')+' '+(p?p.className:document.body.className)+' VISIBLE '+seen.map(function(e){return (e.className||e.tagName)+''}).join(', ').slice(0,500)+'|x')
         },6000)
         """, injectionTime: .atDocumentEnd, forMainFrameOnly: false))
         #endif
@@ -190,9 +199,7 @@ struct PausedAt: Equatable { let time: Double; let duration: Double }
 
     fileprivate func boot() {
         booted = true
-        // The same as "Request Desktop Website" in Safari.
-        webView.customUserAgent = pool?.desktopPlayer == true
-            ? "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.6 Safari/605.1.15" : nil
+        webView.customUserAgent = pool?.desktopPlayer == true ? Self.desktopAgent : nil
         isReady = false
         let bundle = (Bundle.main.bundleIdentifier ?? "com.azmihaider.Fikragram").lowercased()
         // The base URL identifies a sideloaded app by its actual installed bundle ID.
