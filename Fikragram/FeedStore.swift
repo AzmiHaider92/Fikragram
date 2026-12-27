@@ -15,6 +15,7 @@ import SwiftUI
     @Published var hasKey = false
     @Published var autoplay = true
     @Published var captions = false
+    @Published var desktopPlayer = true
     private var loadedTopics: Set<Interest> = []
     private let feed = ShortsFeed()
     @Published var topic: Interest?
@@ -40,6 +41,7 @@ import SwiftUI
         hasKey = !key.isEmpty
         connected = hasKey || defaults.bool(forKey: "youtubeConnected")
         captions = defaults.bool(forKey: "captions")
+        desktopPlayer = defaults.object(forKey: "desktopPlayer") as? Bool ?? true
         autoplay = defaults.object(forKey: "autoplay") as? Bool ?? true
         if let names = defaults.array(forKey: "interests") as? [String] {
             let restored = Set(names.compactMap(Interest.init(rawValue:)))
@@ -348,6 +350,7 @@ import SwiftUI
         defaults.set(connected, forKey: "youtubeConnected")
         defaults.set(autoplay, forKey: "autoplay")
         defaults.set(captions, forKey: "captions")
+        defaults.set(desktopPlayer, forKey: "desktopPlayer")
         defaults.set(strictness.rawValue, forKey: "strictness")
         defaults.set(Array(blockedCreators), forKey: "blockedCreators")
         defaults.set(variants, forKey: "variants")

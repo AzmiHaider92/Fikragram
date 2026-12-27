@@ -23,6 +23,7 @@ struct RootView: View {
         .environmentObject(pool)
         .onAppear { let store = self.store; pool.onBlocked = { [weak store] id in store?.skipUnplayable(id) } }
         .onChange(of: store.captions, initial: true) { _, on in pool.captions = on }
+        .onChange(of: store.desktopPlayer, initial: true) { _, on in pool.useDesktopPlayer(on) }
         .onChange(of: phase) { _, phase in if phase == .background { store.saveNow() } }
         .task { await store.start() }
     }

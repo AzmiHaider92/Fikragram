@@ -63,9 +63,13 @@ struct SettingsView: View {
                         .onChange(of: store.autoplay) { _, _ in store.persist() }
                     Toggle("Subtitles (CC)", isOn: $store.captions)
                         .onChange(of: store.captions) { _, _ in store.persist() }
+                    Picker("YouTube player", selection: $store.desktopPlayer) {
+                        Text("Desktop").tag(true)
+                        Text("Phone").tag(false)
+                    }.onChange(of: store.desktopPlayer) { _, _ in store.persist() }
                     Toggle("Hide watched videos on refresh", isOn: $store.hideWatched)
                         .onChange(of: store.hideWatched) { _, _ in store.persist() }
-                } footer: { Text("A video counts as watched when you start playback. Your current video stays on screen until you leave it.") }
+                } footer: { Text("The Desktop player is meant to show less on top of the video. If videos start slowly or not at all, choose Phone. A video counts as watched when you start playback. Your current video stays on screen until you leave it.") }
                 .listRowBackground(Palette.card)
                 Section {
                     DisclosureGroup("Search all of YouTube (optional)") {

@@ -19,6 +19,13 @@ struct PausedAt: Equatable { let time: Double; let duration: Double }
     /// YouTube's phone player shows a large pause button over each video as it starts. Its desktop player doesn't.
     fileprivate(set) var desktopPlayer = !UserDefaults.standard.bool(forKey: "mobilePlayer")
     fileprivate var hasPlayed = false
+    /// The viewer's choice in Settings. Players already running restart in the chosen style.
+    func useDesktopPlayer(_ on: Bool) {
+        guard on != desktopPlayer else { return }
+        desktopPlayer = on
+        hasPlayed = false
+        slots.forEach { $0.boot() }
+    }
     /// If the desktop player can't start a video on this phone, go back to the phone player.
     fileprivate func fallBack() {
         guard desktopPlayer, !hasPlayed else { return }
