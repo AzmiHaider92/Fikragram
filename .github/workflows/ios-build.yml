@@ -45,8 +45,8 @@ jobs:
   # Manual runs also launch the app in a simulator with sample cards and capture each tab.
   screenshots:
     if: inputs.screenshots
-    runs-on: macos-26
-    timeout-minutes: 30
+    runs-on: macos-26-intel
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@v6
         with:
