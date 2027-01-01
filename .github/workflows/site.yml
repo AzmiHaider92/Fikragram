@@ -19,6 +19,7 @@ jobs:
         run: |
           touch site/.nojekyll
           cd site
+          sed -i "s/app\.js/app.js?v=${GITHUB_SHA::7}/; s/style\.css/style.css?v=${GITHUB_SHA::7}/" index.html
           git init -q -b gh-pages
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"

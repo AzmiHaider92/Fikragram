@@ -1,7 +1,20 @@
 'use strict';
 const $ = id => document.getElementById(id);
 const feed = $('feed'), started = Date.now();
-const GROUPS = ['world', 'mind', 'create', 'life'];
+const TOPICS = {
+  world: { science: 'Science', space: 'Space', nature: 'Nature', history: 'History & culture', technology: 'Technology', coding: 'Coding & AI' },
+  mind: { psychology: 'Psychology', thinking: 'Critical thinking', philosophy: 'Philosophy', maths: 'Maths & puzzles', languages: 'Languages' },
+  create: { drawing: 'Drawing', photography: 'Photography', design: 'Design', making: 'Making', writing: 'Writing', music: 'Music' },
+  life: { cooking: 'Cooking', money: 'Money', health: 'Health', everyday: 'Everyday skills' },
+};
+const GROUPS = Object.keys(TOPICS);
+const titled = name => name[0].toUpperCase() + name.slice(1);
+
+// The topics that are switched off are what is saved, so topics added later start switched on.
+let off = new Set();
+try { off = new Set(JSON.parse(localStorage.getItem('topicsOff')) || []); } catch {}
+const isOn = topic => !off.has(topic);
+const onIn = name => Object.keys(TOPICS[name]).filter(isOn).length;
 const icon = d => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
 const ICONS = {
   off: icon('<path d="M4 9v6h4l5 4V5L8 9zM17 9l5 6M22 9l-5 6"/>'),
@@ -34,9 +47,9 @@ function shuffled(videos) {
 }
 
 function drawChips() {
-  $('chips').replaceChildren(...[null, ...GROUPS].map(name => {
+  $('chips').replaceChildren(...[null, ...GROUPS.filter(onIn)].map(name => {
     const chip = document.createElement('button');
-    chip.textContent = name ? name[0].toUpperCase() + name.slice(1) : 'For you';
+    chip.textContent = name ? titled(name) : 'For you';
     chip.setAttribute('aria-pressed', String(name === group));
     chip.onclick = () => { group = name; drawChips(); fill(); };
     return chip;
@@ -63,7 +76,7 @@ function card(video) {
 }
 
 function fill() {
-  list = shuffled(group ? all.filter(v => v.group === group) : all);
+  list = shuffled(all.filter(v => isOn(v.topic) && (!group || v.group === group))).slice(0, 150);
   index = 0;
   for (const el of feed.querySelectorAll('.card')) el.remove();
   $('status').hidden = list.length > 0;
@@ -78,7 +91,7 @@ function fill() {
 // The player plays whatever card the swipe settled on.
 function startCurrent() {
   const video = list[index];
-  if (!video || !ready) return;
+  if (!video || !ready || !onFeed) return;
   if (loaded === video.id) { player.playVideo(); return; }
   hidePlayer();
   loaded = video.id;
@@ -133,6 +146,7 @@ window.onYouTubeIframeAPIReady = () => {
     events: {
       onReady() { ready = true; note('player ready'); startCurrent(); },
       onStateChange(e) {
+        if (e.data === 1 && !onFeed) { player.pauseVideo(); return; }
         if (e.data === 1) {
           if (!playing) note(`playing after ${Date.now() - askedAt}ms muted=${player.isMuted()}`);
           if (wantSound && !fellBack) refusals = 0;
@@ -171,6 +185,7 @@ let settle = 0;
 feed.addEventListener('scroll', () => {
   clearTimeout(settle);
   settle = setTimeout(() => {
+    if (!onFeed) return;
     const now = Math.min(list.length - 1, Math.max(0, Math.round(feed.scrollTop / feed.clientHeight)));
     if (now === index) return;
     index = now;
@@ -181,6 +196,7 @@ feed.addEventListener('scroll', () => {
 }, { passive: true });
 
 new ResizeObserver(() => {
+  if (!feed.clientHeight) return;
   stage.style.top = `${index * feed.clientHeight}px`;
   feed.scrollTop = index * feed.clientHeight;
 }).observe(feed);
@@ -188,7 +204,7 @@ new ResizeObserver(() => {
 document.addEventListener('visibilitychange', () => {
   note(document.hidden ? 'left' : 'came back');
   if (!ready) return;
-  if (document.hidden) player.pauseVideo(); else player.playVideo();
+  if (document.hidden) player.pauseVideo(); else if (onFeed) player.playVideo();
 });
 
 async function share(video) {
@@ -208,6 +224,56 @@ $('copyReport').onclick = async () => {
   catch { $('reportText').value = log.join('\n'); $('reportText').hidden = false; $('reportText').select(); }
 };
 
+function drawTopics() {
+  $('topics').replaceChildren(...GROUPS.map(name => {
+    const box = document.createElement('details');
+    box.innerHTML = `<summary><div><b>${titled(name)}</b><span></span></div></summary>`;
+    const count = () => { box.querySelector('span').textContent = `${onIn(name)} of ${Object.keys(TOPICS[name]).length} on`; };
+    for (const [topic, title] of Object.entries(TOPICS[name])) {
+      const line = document.createElement('label');
+      line.textContent = title;
+      const box2 = document.createElement('input');
+      box2.type = 'checkbox';
+      box2.checked = isOn(topic);
+      box2.onchange = () => {
+        if (box2.checked) off.delete(topic); else off.add(topic);
+        if (!GROUPS.some(onIn)) { off.delete(topic); box2.checked = true; }
+        try { localStorage.setItem('topicsOff', JSON.stringify([...off])); } catch { note('could not save topics'); }
+        count();
+        changed = true;
+      };
+      line.append(box2);
+      box.append(line);
+    }
+    count();
+    return box;
+  }));
+}
+
+let changed = false, onFeed = true;
+function openTab(toFeed) {
+  if (toFeed === onFeed) return;
+  onFeed = toFeed;
+  $('settings').hidden = toFeed;
+  feed.hidden = !toFeed;
+  document.querySelector('header').hidden = !toFeed;
+  $('tabFeed').setAttribute('aria-pressed', String(toFeed));
+  $('tabSettings').setAttribute('aria-pressed', String(!toFeed));
+  if (!toFeed) { if (ready) player.pauseVideo(); return; }
+  if (changed) {
+    changed = false;
+    if (group && !onIn(group)) group = null;
+    drawChips();
+    fill();
+  } else {
+    feed.scrollTop = index * feed.clientHeight;
+    startCurrent();
+  }
+}
+$('tabFeed').onclick = () => openTab(true);
+$('tabSettings').onclick = () => openTab(false);
+
+drawTopics();
 drawChips();
 feed.append(stage);
 fetch('feed.json').then(r => { if (!r.ok) throw 0; return r.json(); }).then(data => {

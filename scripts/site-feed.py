@@ -19,7 +19,7 @@ def load(source):
         print(f"skipped {name}: {error}", file=sys.stderr)
         return []
     return [{"id": e.findtext("yt:videoId", "", ns), "title": e.findtext("a:title", "", ns),
-             "creator": name, "topic": topic, "group": groups[topic]} for e in entries[:2]]
+             "creator": name, "topic": topic, "group": groups[topic]} for e in entries]
 
 with concurrent.futures.ThreadPoolExecutor(8) as pool:
     videos = [v for found in pool.map(load, sources) for v in found if re.fullmatch(r"[\w-]{11}", v["id"]) and v["title"]]
