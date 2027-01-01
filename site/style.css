@@ -1,0 +1,33 @@
+:root{--accent:#29c77d;--bg:#0e0f11;--card:#1b1c1f;--dim:#9a9ca3;--row:52px;color-scheme:dark}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;overflow:hidden;overscroll-behavior:none;background:var(--bg);color:#fff;font:15px -apple-system,system-ui,sans-serif}
+body{position:fixed;inset:0;display:flex;flex-direction:column;padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom);-webkit-user-select:none;user-select:none}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;touch-action:manipulation}
+header{flex:none;display:flex;align-items:center;gap:10px;padding:6px 14px}
+header img{border-radius:7px}
+nav{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none}
+nav::-webkit-scrollbar,#feed::-webkit-scrollbar{display:none}
+nav button{flex:none;padding:8px 12px;border-radius:99px;background:var(--card);font-size:13px;font-weight:600}
+nav button[aria-pressed=true]{background:var(--accent);color:#000}
+#feed{flex:1;min-height:0;position:relative;overflow-y:scroll;scroll-snap-type:y mandatory;overscroll-behavior:contain;scrollbar-width:none}
+#status{position:absolute;inset:0;display:grid;place-items:center;margin:0;padding:30px;text-align:center;color:var(--dim)}
+.card{height:100%;scroll-snap-align:start;scroll-snap-stop:always;display:flex;flex-direction:column}
+.picture{flex:1;min-height:0;display:flex;justify-content:center;background:#000;overflow:hidden}
+.picture img{height:100%;aspect-ratio:9/16;max-width:100%;object-fit:cover}
+.row{flex:none;height:var(--row);display:flex;align-items:center;gap:6px;padding:0 6px 0 14px}
+.text{flex:1;min-width:0}
+.text b,.text span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.text b{font-size:13px;font-weight:600}.text span{font-size:11px;color:var(--dim)}
+.row button{min-width:40px;height:44px;display:grid;place-items:center}
+.row .sound{display:flex;align-items:center;gap:5px;height:32px;padding:0 11px;border-radius:99px;background:var(--accent);color:#000;font-size:13px;font-weight:600}
+.row .sound.on{background:none;color:#fff;padding:0 8px}.sound.on span{display:none}
+svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+/* One player, moved to the card on screen. It scrolls along with the feed. */
+#stage{position:absolute;left:0;top:0;width:100%;height:calc(100% - var(--row));opacity:0;pointer-events:none}
+#stage.show{opacity:1;pointer-events:auto;transition:opacity .18s}
+#stage iframe,#stage>div{width:100%;height:100%;border:0;display:block}
+dialog{width:min(92vw,420px);border:0;border-radius:18px;background:var(--card);color:#fff;padding:18px}
+dialog::backdrop{background:#000a}
+dialog p{margin:0 0 10px;font-weight:600}
+dialog a,dialog button{display:block;width:100%;padding:13px 0;text-align:left;color:var(--accent);text-decoration:none;border-top:1px solid #333}
+dialog textarea{width:100%;height:160px;background:#000;color:#ccc;border:0;border-radius:8px;font:11px ui-monospace,monospace;-webkit-user-select:text;user-select:text}

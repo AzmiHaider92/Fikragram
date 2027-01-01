@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Fikragram</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#0e0f11">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Fikragram">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-180.png">
+<link rel="preconnect" href="https://www.youtube.com">
+<link rel="preconnect" href="https://i.ytimg.com">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <img src="icon-180.png" alt="" width="30" height="30">
+  <nav id="chips" aria-label="Topics"></nav>
+</header>
+<main id="feed" aria-label="Videos"><p id="status">Filling your feed…</p></main>
+<dialog id="menu">
+  <p id="menuTitle"></p>
+  <a id="openYT" target="_blank" rel="noopener">Open on YouTube</a>
+  <button id="copyReport">Copy test report</button>
+  <textarea id="reportText" readonly hidden aria-label="Test report"></textarea>
+  <button id="closeMenu">Close</button>
+</dialog>
+<script src="app.js"></script>
+</body>
+</html>

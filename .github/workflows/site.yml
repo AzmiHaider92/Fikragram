@@ -1,0 +1,36 @@
+name: Publish the Fikragram test site
+on:
+  push:
+    branches: [site-test]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: fikragram-site
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+      - name: Collect videos
+        run: python3 scripts/site-feed.py
+      - name: Publish to the gh-pages branch
+        run: |
+          touch site/.nojekyll
+          cd site
+          git init -q -b gh-pages
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -q -m "Publish ${GITHUB_SHA::7}"
+          git push -q --force "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" gh-pages
+      - name: Check that a video really plays
+        continue-on-error: true
+        timeout-minutes: 4
+        run: |
+          mkdir -p "$RUNNER_TEMP/check" && cp scripts/site-check.js "$RUNNER_TEMP/check/" && cd "$RUNNER_TEMP/check"
+          npm init -y >/dev/null && npm i --silent playwright-core
+          python3 -m http.server 8123 -d "$GITHUB_WORKSPACE/site" >/dev/null 2>&1 &
+          sleep 2
+          node site-check.js
