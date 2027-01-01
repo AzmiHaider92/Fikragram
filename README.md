@@ -47,7 +47,7 @@ bash scripts/build-ipa.sh
 
 Or push to `main`, then open [Actions](https://github.com/AzmiHaider92/Fikragram/actions). Download the **Fikragram-iPhone** artifact from the successful build. It contains `Fikragram.ipa`.
 
-The icon is the supplied origami owl artwork at 1024 px.
+The icon is the supplied origami bird artwork at 1024 px.
 
 ## Install from Windows
 
