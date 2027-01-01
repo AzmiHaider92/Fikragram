@@ -31,6 +31,5 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/check" && cp scripts/site-check.js "$RUNNER_TEMP/check/" && cd "$RUNNER_TEMP/check"
           npm init -y >/dev/null && npm i --silent playwright-core
-          python3 -m http.server 8123 -d "$GITHUB_WORKSPACE/site" >/dev/null 2>&1 &
-          sleep 2
-          node site-check.js
+          sleep 40 # GitHub needs a moment to put the new version online
+          node site-check.js https://azmihaider92.github.io/Fikragram/

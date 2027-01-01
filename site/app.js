@@ -12,7 +12,7 @@ const ICONS = {
 
 let all = [], list = [], group = null, index = 0;
 let player = null, ready = false, loaded = null, playing = false;
-let wantSound = false, fellBack = false, askedAt = 0, startTimer = 0, showTimer = 0, refusals = 0;
+let wantSound = false, fellBack = false, askedAt = 0, startTimer = 0, showTimer = 0, refusals = 0, errors = 0;
 
 // A short record of what the iPhone allowed. It stays on the phone unless it is copied.
 const log = [];
@@ -137,6 +137,7 @@ window.onYouTubeIframeAPIReady = () => {
           if (!playing) note(`playing after ${Date.now() - askedAt}ms muted=${player.isMuted()}`);
           if (wantSound && !fellBack) refusals = 0;
           playing = true;
+          errors = 0;
           clearTimeout(startTimer); clearTimeout(showTimer);
           stage.classList.add('show');
           try { player.unloadModule('captions'); } catch {}
@@ -147,6 +148,9 @@ window.onYouTubeIframeAPIReady = () => {
         note(`error ${e.data} on ${loaded}`);
         const text = feed.querySelectorAll('.card')[index]?.querySelector('b');
         if (text) text.textContent = 'This video can’t play here. Swipe to the next one.';
+        clearTimeout(startTimer);
+        // One refusal means this video is blocked outside YouTube, so move on. Several in a row mean something else.
+        if (++errors <= 3) feed.scrollTo({ top: (index + 1) * feed.clientHeight, behavior: 'smooth' });
       },
       onAutoplayBlocked() { note('the browser blocked autoplay'); },
     },
