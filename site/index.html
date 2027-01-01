@@ -19,28 +19,14 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<header>
-  <img src="icon-180.png" alt="" width="30" height="30">
-  <nav id="chips" aria-label="Topics"></nav>
-</header>
-<main id="feed" aria-label="Videos"><p id="status">Filling your feed…</p></main>
-<section id="settings" hidden>
-  <h1>Settings</h1>
-  <h2>Your topics</h2>
-  <div id="topics"></div>
-  <p class="foot">Your choices are remembered on this phone. At least one topic stays on.</p>
-</section>
-<footer>
-  <button id="tabFeed" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18v14H3zM10 9l5 3-5 3z"/></svg>Feed</button>
-  <button id="tabSettings" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.5"/><circle cx="8" cy="17" r="2.5"/></svg>Settings</button>
-</footer>
-<dialog id="menu">
-  <p id="menuTitle"></p>
-  <a id="openYT" target="_blank" rel="noopener">Open on YouTube</a>
-  <button id="copyReport">Copy test report</button>
-  <textarea id="reportText" readonly hidden aria-label="Test report"></textarea>
-  <button id="closeMenu">Close</button>
-</dialog>
+<header id="feedBar"><img src="icon-180.png" alt="" width="30" height="30"><nav id="chips" aria-label="Topics"></nav></header>
+<header id="watchBar" hidden><button id="back" aria-label="Back"></button><b id="watchTopic"></b><span id="inFeed">✓ In your feed</span><button id="addTopic" class="pill">+ Add to my feed</button></header>
+<main id="pager" aria-label="Videos"><p id="status">Filling your feed…</p></main>
+<section id="explore" hidden><nav id="exploreChips" aria-label="Explore topics"></nav><div id="gridScroll"><div id="grid"></div><p id="gridEmpty" hidden>Nothing found. Tap Surprise me for a new mix.</p></div></section>
+<section id="saved" class="page" hidden><h1>Saved</h1><div id="savedList"></div></section>
+<section id="settings" class="page" hidden></section>
+<footer id="tabs"></footer>
+<dialog id="sheet"></dialog>
 <script src="app.js"></script>
 </body>
 </html>

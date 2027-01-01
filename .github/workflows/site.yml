@@ -14,7 +14,7 @@ jobs:
     steps:
       - uses: actions/checkout@v6
       - name: Collect videos
-        run: python3 scripts/site-feed.py
+        run: python3 site/tools/feed.py
       - name: Publish to the gh-pages branch
         run: |
           touch site/.nojekyll
